@@ -41,25 +41,25 @@
         <!-- Filters and search bar -->
         <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-100 dark:border-gray-700 flex flex-col md:flex-row items-center justify-between gap-4">
             <!-- Status Tabs -->
-            <div class="flex items-center gap-1 overflow-x-auto w-full md:w-auto pb-2 md:pb-0 text-xs font-bold">
+            <div class="flex items-center bg-gray-100 dark:bg-gray-800 p-1 rounded-xl text-xs font-bold border border-gray-200 dark:border-gray-700/80 overflow-x-auto no-scrollbar shrink-0">
                 <a href="{{ route('teams.circuits.index', $team) }}"
-                    class="px-3 py-1.5 rounded-xl transition-colors {{ empty($status) ? 'bg-violet-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700' }}">
+                    class="flex items-center px-3 py-1.5 rounded-lg transition-all {{ empty($status) ? 'bg-white dark:bg-gray-900 text-violet-600 dark:text-violet-400 shadow-xs' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300' }}">
                     Todos
                 </a>
                 <a href="{{ route('teams.circuits.index', [$team, 'status' => 'in_progress']) }}"
-                    class="px-3 py-1.5 rounded-xl transition-colors {{ $status === 'in_progress' ? 'bg-violet-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700' }}">
+                    class="flex items-center px-3 py-1.5 rounded-lg transition-all {{ $status === 'in_progress' ? 'bg-white dark:bg-gray-900 text-violet-600 dark:text-violet-400 shadow-xs' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300' }}">
                     En Tramitación
                 </a>
                 <a href="{{ route('teams.circuits.index', [$team, 'status' => 'approved']) }}"
-                    class="px-3 py-1.5 rounded-xl transition-colors {{ $status === 'approved' ? 'bg-violet-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700' }}">
+                    class="flex items-center px-3 py-1.5 rounded-lg transition-all {{ $status === 'approved' ? 'bg-white dark:bg-gray-900 text-violet-600 dark:text-violet-400 shadow-xs' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300' }}">
                     Aprobados
                 </a>
                 <a href="{{ route('teams.circuits.index', [$team, 'status' => 'returned']) }}"
-                    class="px-3 py-1.5 rounded-xl transition-colors {{ $status === 'returned' ? 'bg-violet-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700' }}">
+                    class="flex items-center px-3 py-1.5 rounded-lg transition-all {{ $status === 'returned' ? 'bg-white dark:bg-gray-900 text-violet-600 dark:text-violet-400 shadow-xs' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300' }}">
                     En Subsanación
                 </a>
                 <a href="{{ route('teams.circuits.index', [$team, 'status' => 'published']) }}"
-                    class="px-3 py-1.5 rounded-xl transition-colors {{ $status === 'published' ? 'bg-violet-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700' }}">
+                    class="flex items-center px-3 py-1.5 rounded-lg transition-all {{ $status === 'published' ? 'bg-white dark:bg-gray-900 text-violet-600 dark:text-violet-400 shadow-xs' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300' }}">
                     Publicados
                 </a>
             </div>

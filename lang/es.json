@@ -1845,7 +1845,7 @@
     "Last 7 days": "Últimos 7 días",
     "Last 30 Days": "Últimos 30 Días",
     "Last 30 days": "Últimos 30 días",
-    "Last active:": "Last active:",
+    "Last active:": "Última actividad:",
     "Last error:": "Último error:",
     "Last Name": "Last Name",
     "Last Name *": "Apellidos *",
@@ -3582,7 +3582,7 @@
     "Visible copy...": "Copia visible...",
     "Visitantes Recurrentes": "Visitantes Recurrentes",
     "Visitors": "Visitantes",
-    "visits": "visits",
+    "visits": "visitas",
     "Vista Previa": "Vista Previa",
     "Vista Previa de la Encuesta": "Vista Previa de la Encuesta",
     "Vista Previa de Preguntas": "Vista Previa de Preguntas",
@@ -3851,5 +3851,8 @@
     "Se liberarán aproximadamente :mb MB.": "Se liberarán aproximadamente :mb MB.",
     "Sí, purgar todo": "Sí, purgar todo",
     "Iniciar tramitación del circuito automáticamente al crear el expediente": "Iniciar tramitación del circuito automáticamente al crear el expediente",
-    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Iniciar tramitación del circuito automáticamente al guardar cambios"
+    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Iniciar tramitación del circuito automáticamente al guardar cambios",
+    "Distraction-free mode": "Modo sin distracciones",
+    "Exit distraction-free mode": "Salir del modo sin distracciones",
+    "Press Esc to exit distraction-free mode": "Pulsa Esc para salir del modo sin distracciones"
 }

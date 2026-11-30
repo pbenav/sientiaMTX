@@ -3850,5 +3850,8 @@
     "Se liberarán aproximadamente :mb MB.": "Ungefähr :mb MB werden freigegeben.",
     "Sí, purgar todo": "Ja, alles bereinigen",
     "Iniciar tramitación del circuito automáticamente al crear el expediente": "Bearbeitung des Umlaufs bei Aktenanlage automatisch starten",
-    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Bearbeitung des Umlaufs beim Speichern automatisch starten"
+    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Bearbeitung des Umlaufs beim Speichern automatisch starten",
+    "Distraction-free mode": "Ablenkungsfreier Modus",
+    "Exit distraction-free mode": "Ablenkungsfreien Modus verlassen",
+    "Press Esc to exit distraction-free mode": "Drücken Sie Esc, um den ablenkungsfreien Modus zu verlassen"
 }

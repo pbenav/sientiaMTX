@@ -282,3 +282,5 @@ document.addEventListener('DOMContentLoaded', () => {
 document.addEventListener('turbo:load', () => window.renderMermaidDiagrams(document));
 window.addEventListener('contentChanged', () => window.renderMermaidDiagrams(document));
 
+
+import './textarea-distraction-free';

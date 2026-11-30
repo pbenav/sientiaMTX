@@ -655,6 +655,7 @@
         }
     @endphp
     <x-markdown-styles :team="$resolvedTeam" />
+    <x-team-theme-styles :team="$resolvedTeam" />
 
     <!-- Global Alpine Store for Timer (Performance optimization N -> 1) -->
     <script>

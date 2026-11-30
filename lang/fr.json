@@ -1845,7 +1845,7 @@
     "Last 7 days": "7 derniers jours",
     "Last 30 Days": "30 derniers jours",
     "Last 30 days": "30 derniers jours",
-    "Last active:": "Dernier actif :",
+    "Last active:": "Dernière activité :",
     "Last error:": "Dernière erreur :",
     "Last Name": "Nom de famille",
     "Last Name *": "Noms de famille *",
@@ -3851,5 +3851,8 @@
     "Se liberarán aproximadamente :mb MB.": "Environ :mb Mo seront libérés.",
     "Sí, purgar todo": "Oui, tout purger",
     "Iniciar tramitación del circuito automáticamente al crear el expediente": "Démarrer automatiquement le traitement du circuit lors de la création du dossier",
-    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Démarrer automatiquement le traitement du circuit lors de l'enregistrement des modifications"
+    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Démarrer automatiquement le traitement du circuit lors de l'enregistrement des modifications",
+    "Distraction-free mode": "Mode sans distraction",
+    "Exit distraction-free mode": "Quitter le mode sans distraction",
+    "Press Esc to exit distraction-free mode": "Appuyez sur Échap pour quitter le mode sans distraction"
 }

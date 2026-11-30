@@ -52,6 +52,10 @@
             font-family: 'Outfit', sans-serif;
         }
     </style>
+    @php
+        $resolvedPublicTeam = $team ?? ($microsite->team ?? null);
+    @endphp
+    <x-team-theme-styles :team="$resolvedPublicTeam" />
     @yield('styles')
 </head>
 <body class="bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 min-h-full flex flex-col antialiased transition-colors duration-300">

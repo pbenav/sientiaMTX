@@ -180,7 +180,7 @@ class TeamController extends Controller
 
         $isAdmin = auth()->user()->is_admin;
         if ($isAdmin) {
-            $rules['disk_quota_gb'] = 'required|numeric|min:0.1';
+            $rules['disk_quota_gb'] = 'sometimes|required|numeric|min:0.1';
         }
 
         $validated = $request->validate($rules);

@@ -27,25 +27,26 @@
         </div>
         
         <div class="flex items-center gap-2 shrink-0">
+            {{-- Botón Ver Portal Público --}}
+            @if($settings && $settings->public_slug)
+            <a href="{{ route('public.appointments.member', $settings->public_slug) }}" target="_blank" rel="noopener"
+               class="flex items-center gap-1.5 text-xs bg-white dark:bg-white/5 border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 px-3.5 py-2.5 rounded-xl transition-all font-bold hover:bg-gray-50 dark:hover:bg-white/10 active:scale-95 shadow-sm group shrink-0"
+               title="{{ __('View Public Portal') }}">
+                <svg class="w-4 h-4 text-violet-500 transition-transform group-hover:scale-110 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                <span class="hidden sm:inline">{{ __('View Public Portal') }}</span>
+            </a>
+            @endif
+
             @if($team)
                 @include('teams.partials.header-toolbar')
             @endif
         </div>
     </div>
     
-    <div class="mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-gray-100 dark:border-gray-800 pt-3">
+    <div class="mt-2">
         <x-demo-hint>
             {!! __('This is the <strong>Main Appointments Dashboard</strong>. Here the team has a global overview of the day, performance statistics, and quick access to the schedule. Each member only views statistics and appointments for services they are assigned to.') !!}
         </x-demo-hint>
-
-        {{-- Botón {{ __('View') }} Portal Público --}}
-        @if($settings && $settings->public_slug)
-        <a href="{{ route('public.appointments.member', $settings->public_slug) }}" target="_blank" rel="noopener"
-           class="flex items-center gap-2 text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl transition-all font-bold shadow-sm active:scale-95 group shrink-0 self-start sm:self-center">
-            <svg class="w-4 h-4 transition-transform group-hover:scale-110 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-            <span class="hidden sm:inline">{{ __('View Public Portal') }}</span>
-        </a>
-        @endif
     </div>
 
     @include('appointments.partials.nav')
@@ -118,7 +119,7 @@
                     <p class="text-xs font-black uppercase tracking-widest text-gray-400 mb-3">{{ __('This Month') }}</p>
                     <div class="flex flex-col gap-1">
                         <div class="flex items-baseline gap-2">
-                            <h3 class="text-4xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">{{ $totalThisMonth }}</h3>
+                            <h3 class="text-4xl font-black text-violet-600 dark:text-violet-400 tabular-nums">{{ $totalThisMonth }}</h3>
                             <span class="text-xs font-bold text-gray-400 uppercase">{{ __('total') }}</span>
                         </div>
                         @if($totalThisMonth > 0 && isset($monthAppointments['completed']))
@@ -127,9 +128,9 @@
                             @endphp
                             <div class="flex items-center gap-2 mt-1">
                                 <div class="flex-1 h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                                    <div class="h-full bg-emerald-500 rounded-full" style="width: {{ $effectiveness }}%"></div>
+                                    <div class="h-full bg-violet-500 rounded-full" style="width: {{ $effectiveness }}%"></div>
                                 </div>
-                                <span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">{{ $effectiveness }}% {{ __('completed') }}</span>
+                                <span class="text-[10px] font-bold text-violet-600 dark:text-violet-400">{{ $effectiveness }}% {{ __('completed') }}</span>
                             </div>
                         @endif
                     </div>
@@ -159,7 +160,7 @@
                     </div>
                     @endif
                 </div>
-                <div class="absolute -right-4 -top-4 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
+                <div class="absolute -right-4 -top-4 w-24 h-24 bg-violet-500/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
             </div>
 
             {{-- Citas hoy --}}

@@ -418,6 +418,17 @@ class Team extends Model
     }
 
     /**
+     * Obtiene el color de acento/personalización del equipo (con fallback al global o violeta).
+     */
+    public function getAccentColor(): string
+    {
+        if (!empty($this->settings['markdown_accent_color'])) {
+            return $this->settings['markdown_accent_color'];
+        }
+        return \App\Models\Setting::get('markdown_accent_color', '#7c3aed');
+    }
+
+    /**
      * Obtiene todos los miembros del equipo con su estado de actividad actual.
      *
      * Incluye el timeLog activo del día (sin end_at y con start_at hoy).

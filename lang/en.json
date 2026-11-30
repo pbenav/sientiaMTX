@@ -3850,5 +3850,8 @@
     "Se liberarán aproximadamente :mb MB.": "Approximately :mb MB will be freed.",
     "Sí, purgar todo": "Yes, purge all",
     "Iniciar tramitación del circuito automáticamente al crear el expediente": "Automatically start circuit processing upon creating the file",
-    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Automatically start circuit processing upon saving changes"
+    "Iniciar tramitación del circuito automáticamente al guardar cambios": "Automatically start circuit processing upon saving changes",
+    "Distraction-free mode": "Distraction-free mode",
+    "Exit distraction-free mode": "Exit distraction-free mode",
+    "Press Esc to exit distraction-free mode": "Press Esc to exit distraction-free mode"
 }

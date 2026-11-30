@@ -572,11 +572,46 @@
 
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
                                     <div class="space-y-6 p-5 bg-gray-50 dark:bg-gray-800/20 rounded-2xl border border-gray-100 dark:border-gray-800">
-                                        <label class="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-4">{{ __('Colores de Acento') }}</label>
-                                        <div class="space-y-4">
+                                        <div>
+                                            <label class="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">{{ __('Color Temático del Equipo') }}</label>
+                                            <p class="text-[10px] text-gray-500 mb-4">{{ __('Define el color de identidad global del equipo: botones primarios, enlaces, elementos destacados y acentos.') }}</p>
+                                        </div>
+
+                                        <!-- Quick Presets -->
+                                        <div>
+                                            <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-2">{{ __('Paletas recomendadas') }}:</span>
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                @php
+                                                    $presets = [
+                                                        ['name' => 'Morado Sientia', 'hex' => '#7c3aed'],
+                                                        ['name' => 'Azul Océano', 'hex' => '#2563eb'],
+                                                        ['name' => 'Esmeralda / Verde', 'hex' => '#059669'],
+                                                        ['name' => 'Naranja Ámbar', 'hex' => '#ea580c'],
+                                                        ['name' => 'Rosa Magenta', 'hex' => '#db2777'],
+                                                        ['name' => 'Turquesa', 'hex' => '#0d9488'],
+                                                        ['name' => 'Rojo Carmesí', 'hex' => '#dc2626'],
+                                                        ['name' => 'Índigo Profundo', 'hex' => '#4f46e5'],
+                                                    ];
+                                                @endphp
+                                                @foreach($presets as $p)
+                                                    <button type="button" 
+                                                        @click="settings.accent = '{{ $p['hex'] }}'; settings.bullet = '{{ $p['hex'] }}'; settings.bq = '{{ $p['hex'] }}'"
+                                                        class="w-7 h-7 rounded-xl border-2 transition-transform hover:scale-110 active:scale-95 shadow-xs"
+                                                        :class="settings.accent.toLowerCase() === '{{ strtolower($p['hex']) }}' ? 'border-gray-900 dark:border-white ring-2 ring-violet-500/40 scale-110' : 'border-white dark:border-gray-800'"
+                                                        style="background-color: {{ $p['hex'] }};"
+                                                        title="{{ $p['name'] }} ({{ $p['hex'] }})">
+                                                    </button>
+                                                @endforeach
+                                            </div>
+                                        </div>
+
+                                        <div class="space-y-4 pt-2 border-t border-gray-100 dark:border-gray-800">
                                             <div class="flex items-center justify-between">
-                                                <span class="text-xs font-bold text-gray-600 dark:text-gray-400">{{ __('Color Primario (Enlaces)') }}</span>
-                                                <input type="color" name="settings[markdown_accent_color]" x-model="settings.accent" class="h-8 w-8 rounded-lg overflow-hidden border-none cursor-pointer">
+                                                <div>
+                                                    <span class="text-xs font-bold text-gray-700 dark:text-gray-300 block">{{ __('Color Principal del Equipo') }}</span>
+                                                    <span class="text-[10px] text-gray-400">Botones, enlaces y elementos activos</span>
+                                                </div>
+                                                <input type="color" name="settings[markdown_accent_color]" x-model="settings.accent" class="h-9 w-9 rounded-xl overflow-hidden border-none cursor-pointer shadow-xs">
                                             </div>
                                             <div class="flex items-center justify-between">
                                                 <span class="text-xs font-bold text-gray-600 dark:text-gray-400">{{ __('Color Viñetas') }}</span>

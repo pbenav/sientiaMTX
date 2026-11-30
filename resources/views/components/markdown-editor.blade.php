@@ -5,6 +5,7 @@
     content: @js($value), 
     tab: 'write',
     showMermaidModal: false,
+    isFullscreen: false,
     uploading: false,
     uploadUrl: @js($uploadUrl),
     mentionsUrl: @js($mentionsUrl),
@@ -15,6 +16,19 @@
     mentionPos: { top: 0, left: 0 },
     cancelledAt: -1,
     hasJustTypedAt: false,
+    toggleFullscreen() {
+        this.isFullscreen = !this.isFullscreen;
+        if (this.isFullscreen) {
+            document.body.classList.add('overflow-hidden');
+            this.$nextTick(() => {
+                if (this.tab === 'write' && this.$refs.textarea) {
+                    this.$refs.textarea.focus();
+                }
+            });
+        } else {
+            document.body.classList.remove('overflow-hidden');
+        }
+    },
     init() {
         this.$watch('content', val => {
             this.$el.dispatchEvent(new CustomEvent('input', { detail: val, bubbles: true }));
@@ -304,9 +318,12 @@
     @endif
 
     <div @click.outside="cancelMention()"
-         @keyup.escape.window="cancelMention()"
-         class="relative flex flex-col w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-[2rem] shadow-sm transition-all focus-within:ring-2 focus-within:ring-violet-500/20 focus-within:border-violet-500/50"
-         :class="uploading ? 'opacity-70 pointer-events-none' : ''">
+         @keyup.escape.window="if(isFullscreen) toggleFullscreen(); else cancelMention()"
+         class="relative flex flex-col w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all focus-within:ring-2 focus-within:ring-violet-500/20 focus-within:border-violet-500/50"
+         :class="[
+            uploading ? 'opacity-70 pointer-events-none' : '',
+            isFullscreen ? 'fixed inset-0 z-[99999] rounded-none border-none p-4 sm:p-8 flex flex-col h-screen max-h-screen' : 'rounded-[2rem]'
+         ]">
         
         <!-- Mention Dropdown (Now placed here to be relative to the entire component but absolute positioned) -->
         <template x-if="mentioning && hasJustTypedAt && filteredMentions.length > 0">
@@ -352,7 +369,8 @@
         </template>
         
         <!-- Header / Toolbar -->
-        <div class="relative z-10 flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800 rounded-t-[2rem]">
+        <div class="relative z-10 flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800"
+             :class="isFullscreen ? 'rounded-t-2xl' : 'rounded-t-[2rem]'">
             <div class="flex p-1 bg-gray-200/50 dark:bg-gray-950/50 rounded-xl">
                 <button type="button" 
                     @click="tab = 'write'"
@@ -408,12 +426,30 @@
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                     <span>Mermaid</span>
                 </button>
+                <div class="h-6 w-px bg-gray-200 dark:bg-gray-800"></div>
+                <button type="button" @click="toggleFullscreen()"
+                    class="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg transition-all"
+                    :class="isFullscreen ? 'bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 shadow-xs' : 'text-gray-500 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-gray-100 dark:hover:bg-gray-700/50'"
+                    :title="isFullscreen ? '{{ __('Exit distraction-free mode') }}' : '{{ __('Distraction-free mode') }}'">
+                    <template x-if="!isFullscreen">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                        </svg>
+                    </template>
+                    <template x-if="isFullscreen">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </template>
+                    <span x-text="isFullscreen ? '{{ __('Exit') }}' : '{{ __('Fullscreen') }}'"></span>
+                </button>
             </div>
         </div>
 
         <!-- Editor Container -->
-        <div class="relative min-h-[150px] rounded-b-[2rem]">
-            <div x-show="tab === 'write'" class="h-full">
+        <div class="relative min-h-[150px]"
+             :class="isFullscreen ? 'flex-1 overflow-hidden flex flex-col rounded-none' : 'rounded-b-[2rem]'">
+            <div x-show="tab === 'write'" class="h-full flex-1 flex flex-col">
                 <textarea 
                     x-ref="textarea"
                     name="{{ $name }}" 
@@ -421,7 +457,8 @@
                     x-model="content"
                     rows="{{ $rows }}"
                     placeholder="{{ $placeholder }}"
-                    class="w-full bg-transparent border-0 focus:ring-0 text-sm py-5 px-6 text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 resize-y min-h-[150px] font-mono leading-relaxed"
+                    class="w-full bg-transparent border-0 focus:ring-0 text-sm py-5 px-6 text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 font-mono leading-relaxed"
+                    :class="isFullscreen ? 'flex-1 h-full min-h-0 resize-none' : 'resize-y min-h-[150px]'"
                     @input="handleInput($event)"
                     @keydown="handleKeyDown($event)"
                     @paste="handlePaste($event)"
@@ -432,14 +469,16 @@
                 ></textarea>
             </div>
             <div :id="id + '-preview'" x-show="tab === 'preview'" 
-                class="prose prose-sm dark:prose-invert max-w-none break-words leading-relaxed py-5 px-6 bg-gray-50/30 dark:bg-gray-950/20 resize-y overflow-y-auto max-h-[650px] min-h-[250px] custom-scrollbar"
+                class="prose prose-sm dark:prose-invert max-w-none break-words leading-relaxed py-5 px-6 bg-gray-50/30 dark:bg-gray-950/20 overflow-y-auto custom-scrollbar"
+                :class="isFullscreen ? 'flex-1 h-full min-h-0 max-h-none' : 'resize-y max-h-[650px] min-h-[250px]'"
                 x-html="preview"
                 x-cloak>
             </div>
         </div>
         
         <!-- Footer Info -->
-        <div class="px-6 py-2 bg-gray-50/50 dark:bg-gray-800/30 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between rounded-b-[2rem]">
+        <div class="px-6 py-2 bg-gray-50/50 dark:bg-gray-800/30 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between"
+             :class="isFullscreen ? 'rounded-b-2xl' : 'rounded-b-[2rem]'">
             <span class="text-[9px] font-black text-gray-400 uppercase tracking-widest">{{ __('Escribe @ para mencionar') }}</span>
             <span class="text-[9px] font-black text-gray-400 uppercase tracking-widest" x-text="(content || '').length + ' caracteres'"></span>
         </div>

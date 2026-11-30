@@ -57,13 +57,27 @@
                     $total = $team->tasks()->count();
                     $done = $team->tasks()->where('status', 'completed')->count();
                     $progress = $total > 0 ? round(($done / $total) * 100) : 0;
+                    $teamColor = $team->getAccentColor();
+                    // Calcular versión más oscura para gradientes/hovers
+                    $hex = ltrim($teamColor, '#');
+                    if (strlen($hex) === 3) {
+                        $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+                    }
+                    $r = hexdec(substr($hex, 0, 2));
+                    $g = hexdec(substr($hex, 2, 2));
+                    $b = hexdec(substr($hex, 4, 2));
+                    $teamColorDark = sprintf('#%02x%02x%02x', max(0, (int)($r * 0.82)), max(0, (int)($g * 0.82)), max(0, (int)($b * 0.82)));
                 @endphp
                 <div data-id="{{ $team->id }}"
-                    class="group bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-violet-600 dark:hover:border-violet-800 rounded-2xl p-5 flex flex-col gap-4 transition-all hover:shadow-xl hover:shadow-violet-500/10">
+                    style="--team-card-color: {{ $teamColor }}; --team-card-color-dark: {{ $teamColorDark }};"
+                    class="group bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col gap-4 transition-all hover:shadow-xl hover:shadow-[var(--team-card-color)]/10"
+                    onmouseenter="this.style.borderColor = '{{ $teamColor }}'"
+                    onmouseleave="this.style.borderColor = ''">
                     <div class="flex items-start justify-between group/header cursor-grab active:cursor-grabbing"
                         data-team-handle>
                         <div
-                            class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-violet-700 flex items-center justify-center text-white font-bold text-sm">
+                            style="background: linear-gradient(135deg, {{ $teamColor }}, {{ $teamColorDark }});"
+                            class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm">
                             {{ strtoupper(substr($team->name, 0, 2)) }}
                         </div>
                         <div class="flex items-center gap-2">
@@ -85,7 +99,9 @@
                     <div>
                         <a href="{{ route('teams.dashboard', $team) }}">
                             <h3
-                                class="text-base font-semibold text-gray-900 dark:text-white heading hover:text-violet-600 dark:hover:text-violet-400 transition-colors">
+                                class="text-base font-semibold text-gray-900 dark:text-white heading transition-colors"
+                                onmouseenter="this.style.color = '{{ $teamColor }}'"
+                                onmouseleave="this.style.color = ''">
                                 {{ $team->name }}</h3>
                         </a>
                         @if ($team->description)
@@ -100,8 +116,8 @@
                             <span>{{ $progress }}%</span>
                         </div>
                         <div class="h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                            <div class="h-full bg-gradient-to-r from-violet-500 to-violet-500 rounded-full"
-                                style="width: {{ $progress }}%; transition: none !important;"></div>
+                            <div class="h-full rounded-full"
+                                style="width: {{ $progress }}%; background: linear-gradient(to right, {{ $teamColor }}, {{ $teamColorDark }}); transition: none !important;"></div>
                         </div>
                     </div>
                     <div class="flex items-center gap-1 pt-1">
@@ -152,7 +168,8 @@
 
                         <!-- Eisenhower Matrix -->
                         <a href="{{ route('teams.eisenhower', $team) }}" @click.stop
-                            class="flex-1 flex items-center justify-center py-2 bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-400 rounded-xl hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-all border border-violet-100 dark:border-violet-800/50"
+                            style="background-color: {{ $teamColor }}15; color: {{ $teamColor }}; border-color: {{ $teamColor }}30;"
+                            class="flex-1 flex items-center justify-center py-2 rounded-xl transition-all border"
                             title="{{ __('teams.eisenhower_matrix') }}">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
