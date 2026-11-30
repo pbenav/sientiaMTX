@@ -22,7 +22,8 @@
         let wrapper = textarea.closest('.textarea-df-wrapper');
         if (!wrapper) {
             wrapper = document.createElement('div');
-            wrapper.className = 'relative textarea-df-wrapper w-full';
+            const isFlexItem = textarea.classList.contains('flex-1') || window.getComputedStyle(textarea).flexGrow === '1';
+            wrapper.className = 'relative textarea-df-wrapper w-full' + (isFlexItem ? ' flex-1 h-full min-h-0 flex flex-col' : '');
             textarea.parentNode.insertBefore(wrapper, textarea);
             wrapper.appendChild(textarea);
         }

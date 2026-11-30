@@ -64,8 +64,8 @@
                 </div>
 
                 <!-- Content Area -->
-                <div x-show="!note.is_minimized" class="flex-1 flex flex-col p-4 overflow-hidden">
-                    <div class="flex-1 flex flex-col overflow-hidden">
+                <div x-show="!note.is_minimized" class="flex-1 min-h-0 flex flex-col p-4 overflow-hidden">
+                    <div class="flex-1 min-h-0 flex flex-col overflow-hidden relative">
                         <textarea 
                             x-show="!note.is_preview"
                             x-ref="textarea"
@@ -73,14 +73,14 @@
                             @blur="note.is_preview = true; updateNote(note)"
                             @input.debounce.1000ms="updateNote(note)"
                             @paste="handlePaste($event, note)"
-                            class="flex-1 w-full bg-transparent border-none focus:ring-0 p-0 text-sm text-black/80 font-medium leading-relaxed resize-none placeholder:text-black/20"
+                            class="flex-1 h-full min-h-0 w-full bg-transparent border-none focus:ring-0 p-0 text-sm text-black/80 font-medium leading-relaxed resize-none placeholder:text-black/20 overflow-y-auto"
                             placeholder="{{ __('Write something here... (Markdown supported)') }}"
                         ></textarea>
                         
                         <div 
                             x-show="note.is_preview"
                             @click="note.is_preview = false; $nextTick(() => { $refs.textarea.focus(); })"
-                            class="flex-1 w-full prose prose-sm max-w-none text-black/80 font-medium leading-relaxed overflow-y-auto select-text prose-p:my-1 prose-headings:my-2 prose-li:my-0 prose-ul:my-1 cursor-text"
+                            class="flex-1 h-full min-h-0 w-full prose prose-sm max-w-none text-black/80 font-medium leading-relaxed overflow-y-auto select-text prose-p:my-1 prose-headings:my-2 prose-li:my-0 prose-ul:my-1 cursor-text"
                             x-html="renderMarkdown(note.content || '*{{ __('Write something here...') }}*')"
                         ></div>
                     </div>
