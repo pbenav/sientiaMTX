@@ -2,22 +2,40 @@
 
 @php
     $meta = $link->metadata ?? [];
-    $url = method_exists($link, 'getUrl') ? ($link->getUrl() ?? '') : ($meta['url'] ?? ($meta['links'][0]['url'] ?? ''));
+    $linksList = method_exists($link, 'getLinks') ? $link->getLinks() : [];
+    $linksCount = count($linksList);
+    $url = $linksList[0]['url'] ?? (method_exists($link, 'getUrl') ? ($link->getUrl() ?? '') : ($meta['url'] ?? ''));
     $parsedHost = $url ? parse_url($url, PHP_URL_HOST) : null;
     $statusValue = $link->status_value ?? ($meta['status'] ?? 'active');
-    $linksCount = !empty($meta['links']) && is_array($meta['links']) ? count($meta['links']) : ($url ? 1 : 0);
+    $showUrl = route('teams.activities.show', [$team, $link]);
 @endphp
 
 <div x-data="{
         menuOpen: false,
-        copied: false
+        copied: false,
+        linksList: @js($linksList),
+        activityTitle: @js($link->title),
+        showUrl: @js($showUrl),
+        openPrimaryAction() {
+            if (this.linksList.length > 1) {
+                $dispatch('open-links-picker-modal', {
+                    title: this.activityTitle,
+                    links: this.linksList,
+                    showUrl: this.showUrl
+                });
+            } else if (this.linksList.length === 1 && this.linksList[0].url) {
+                window.open(this.linksList[0].url, '_blank', 'noopener,noreferrer');
+            } else if (this.showUrl) {
+                window.location.href = this.showUrl;
+            }
+        }
     }"
     data-url="{{ $url }}"
     draggable="true"
     @dragstart="startDrag($event, 'link', {{ $link->id }})"
     class="group relative bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 transition-all duration-200 shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-purple-800/60 flex flex-col justify-between cursor-pointer"
     :class="selectedLinks.includes({{ $link->id }}) ? 'ring-2 ring-purple-500 border-purple-500 bg-purple-50/25 dark:bg-purple-950/20' : ''"
-    @click="if ($el.dataset.url) { window.open($el.dataset.url, '_blank', 'noopener,noreferrer'); } else { window.location.href = '{{ route('teams.activities.show', [$team, $link]) }}'; }">
+    @click="openPrimaryAction()">
 
     <div>
         <!-- Cabecera de la tarjeta: Checkbox, Icono, Badge de estado y Menú -->
@@ -64,7 +82,16 @@
                          class="absolute right-0 mt-1 w-48 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-20 py-1 text-xs"
                          style="display: none;">
 
-                        @if($url)
+                        @if($linksCount > 1)
+                            <button type="button"
+                                    @click="menuOpen = false; openPrimaryAction()"
+                                    class="w-full text-left px-3 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                </svg>
+                                {{ __('Elegir enlace') }} ({{ $linksCount }})
+                            </button>
+                        @elseif($url)
                             <a href="{{ $url }}" target="_blank" rel="noopener noreferrer"
                                class="w-full text-left px-3 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 flex items-center gap-2">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -139,7 +166,8 @@
                     <span class="truncate">{{ $parsedHost }}</span>
                 </span>
                 @if($linksCount > 1)
-                    <span class="text-[10px] font-bold text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-md">
+                    <span class="text-[10px] font-bold text-purple-600 dark:text-purple-300 bg-purple-100/80 dark:bg-purple-900/50 px-1.5 py-0.5 rounded-md shrink-0"
+                          title="{{ __('Contiene :count enlaces. Haz clic para elegir cuál abrir.', ['count' => $linksCount]) }}">
                         +{{ $linksCount - 1 }}
                     </span>
                 @endif

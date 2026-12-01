@@ -255,6 +255,42 @@ trait ActivityAccessors
     }
 
     /**
+     * Obtiene la lista normalizada de enlaces de la actividad.
+     *
+     * @return array<int, array{title: string, url: string}>
+     */
+    public function getLinks(): array
+    {
+        $meta = $this->metadata ?? [];
+        $rawLinks = $meta['links'] ?? [];
+
+        $normalized = [];
+        if (is_array($rawLinks)) {
+            foreach ($rawLinks as $item) {
+                if (is_array($item) && !empty($item['url'])) {
+                    $url = trim((string) $item['url']);
+                    $title = trim((string) ($item['title'] ?? ''));
+                    $normalized[] = [
+                        'title' => $title !== '' ? $title : $url,
+                        'url'   => $url,
+                    ];
+                }
+            }
+        }
+
+        if (empty($normalized) && !empty($meta['url'])) {
+            $url = trim((string) $meta['url']);
+            $title = trim((string) ($meta['og_title'] ?? $this->title ?? ''));
+            $normalized[] = [
+                'title' => $title !== '' ? $title : $url,
+                'url'   => $url,
+            ];
+        }
+
+        return $normalized;
+    }
+
+    /**
      * Obtiene el título Open Graph para enlaces.
      */
     public function getOgTitle(): ?string

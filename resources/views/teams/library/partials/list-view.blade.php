@@ -307,11 +307,26 @@
                 @foreach($links as $link)
                     @php
                         $meta = $link->metadata ?? [];
-                        $url = method_exists($link, 'getUrl') ? ($link->getUrl() ?? '') : ($meta['url'] ?? ($meta['links'][0]['url'] ?? ''));
+                        $linksList = method_exists($link, 'getLinks') ? $link->getLinks() : [];
+                        $linksCount = count($linksList);
+                        $url = $linksList[0]['url'] ?? (method_exists($link, 'getUrl') ? ($link->getUrl() ?? '') : ($meta['url'] ?? ''));
                         $parsedHost = $url ? parse_url($url, PHP_URL_HOST) : null;
                         $statusValue = $link->status_value ?? ($meta['status'] ?? 'active');
+                        $showUrl = route('teams.activities.show', [$team, $link]);
                     @endphp
-                    <tr draggable="true"
+                    <tr x-data="{
+                            linksList: @js($linksList),
+                            activityTitle: @js($link->title),
+                            showUrl: @js($showUrl),
+                            openLinksModal() {
+                                $dispatch('open-links-picker-modal', {
+                                    title: this.activityTitle,
+                                    links: this.linksList,
+                                    showUrl: this.showUrl
+                                });
+                            }
+                        }"
+                        draggable="true"
                         @dragstart="startDrag($event, 'link', {{ $link->id }})"
                         :class="selectedLinks.includes({{ $link->id }}) ? 'bg-purple-50/50 dark:bg-purple-950/20' : 'hover:bg-gray-50/60 dark:hover:bg-gray-800/30'"
                         class="transition-colors group">
@@ -333,11 +348,19 @@
                                     </svg>
                                 </div>
                                 <div class="min-w-0">
-                                    <a href="{{ $url ?: route('teams.activities.show', [$team, $link]) }}"
-                                       @if($url) target="_blank" rel="noopener noreferrer" @endif
-                                       class="text-gray-900 dark:text-white font-bold group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors truncate block max-w-xs md:max-w-md">
-                                        {{ $link->title }}
-                                    </a>
+                                    @if($linksCount > 1)
+                                        <button type="button"
+                                                @click="openLinksModal()"
+                                                class="text-left text-gray-900 dark:text-white font-bold group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors truncate block max-w-xs md:max-w-md cursor-pointer">
+                                            {{ $link->title }}
+                                        </button>
+                                    @else
+                                        <a href="{{ $url ?: $showUrl }}"
+                                           @if($url) target="_blank" rel="noopener noreferrer" @endif
+                                           class="text-gray-900 dark:text-white font-bold group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors truncate block max-w-xs md:max-w-md">
+                                            {{ $link->title }}
+                                        </a>
+                                    @endif
                                     @if(request('q') && $link->folder)
                                         <span class="text-[10px] text-gray-400 font-normal flex items-center gap-1">
                                             📁 {{ $link->folder->name }}
@@ -358,7 +381,20 @@
                         </td>
 
                         <td class="py-3 px-4 hidden lg:table-cell text-gray-500 dark:text-gray-400">
-                            @if($parsedHost)
+                            @if($linksCount > 1 && $parsedHost)
+                                <button type="button"
+                                        @click="openLinksModal()"
+                                        class="inline-flex items-center gap-1.5 text-purple-600 dark:text-purple-400 hover:underline max-w-[210px] cursor-pointer"
+                                        title="{{ __('Contiene :count enlaces. Haz clic para elegir cuál abrir.', ['count' => $linksCount]) }}">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                    </svg>
+                                    <span class="truncate">{{ $parsedHost }}</span>
+                                    <span class="text-[10px] font-bold text-purple-600 dark:text-purple-300 bg-purple-100/80 dark:bg-purple-900/50 px-1.5 py-0.5 rounded-md shrink-0">
+                                        +{{ $linksCount - 1 }}
+                                    </span>
+                                </button>
+                            @elseif($parsedHost)
                                 <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-purple-600 dark:text-purple-400 hover:underline max-w-[180px] truncate" title="{{ $url }}">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
@@ -376,7 +412,16 @@
 
                         <td class="py-3 px-4 text-right">
                             <div class="flex items-center justify-end gap-1">
-                                @if($url)
+                                @if($linksCount > 1)
+                                    <button type="button"
+                                            @click="openLinksModal()"
+                                            class="p-1.5 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                                            title="{{ __('Elegir enlace') }} ({{ $linksCount }})">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                        </svg>
+                                    </button>
+                                @elseif($url)
                                     <a href="{{ $url }}" target="_blank" rel="noopener noreferrer"
                                        class="p-1.5 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                                        title="{{ __('Abrir enlace externo') }}">

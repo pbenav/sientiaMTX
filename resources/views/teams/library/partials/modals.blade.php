@@ -38,6 +38,13 @@
         deleteDocCount: 0,
         deleteCascade: false,
 
+        // Modal Selector de Enlaces (cuando una actividad tiene varios enlaces)
+        linksModalOpen: false,
+        linksModalTitle: '',
+        linksModalItems: [],
+        linksModalShowUrl: '',
+        copiedLinkIndex: null,
+
         // Inicializador de eventos
         init() {
             window.addEventListener('open-create-folder-modal', (e) => {
@@ -126,6 +133,25 @@
                 const folderIds = e.detail.type === 'folder' ? [e.detail.id] : [];
                 this.quickBulkMove(docIds, folderIds, e.detail.target_folder_id ?? null);
             });
+
+            window.addEventListener('open-links-picker-modal', (e) => {
+                this.linksModalTitle = e.detail.title || '';
+                this.linksModalItems = Array.isArray(e.detail.links) ? e.detail.links : [];
+                this.linksModalShowUrl = e.detail.showUrl || '';
+                this.copiedLinkIndex = null;
+                this.linksModalOpen = true;
+            });
+        },
+
+        copyModalLink(url, idx) {
+            if (!url) return;
+            navigator.clipboard.writeText(url);
+            this.copiedLinkIndex = idx;
+            setTimeout(() => {
+                if (this.copiedLinkIndex === idx) {
+                    this.copiedLinkIndex = null;
+                }
+            }, 2000);
         },
 
         async quickBulkMove(documentIds, folderIds, targetFolderId) {
@@ -602,6 +628,119 @@
                     </div>
                 </form>
             </template>
+        </div>
+    </div>
+
+    {{-- MODAL SELECTOR DE ENLACES (MÚLTIPLES ENLACES EN UNA ACTIVIDAD) --}}
+    <div x-show="linksModalOpen"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+         style="display: none;"
+         @keydown.escape.window="linksModalOpen = false">
+
+        <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative flex flex-col max-h-[85vh]"
+             @click.away="linksModalOpen = false">
+
+            <!-- Cabecera -->
+            <div class="flex items-start justify-between gap-3 mb-4 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-800/50 flex items-center justify-center shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white truncate" x-text="linksModalTitle" :title="linksModalTitle"></h3>
+                        <p class="text-xs text-gray-500 dark:text-gray-400">
+                            {{ __('Selecciona el enlace que deseas abrir') }}
+                            (<span x-text="linksModalItems.length"></span> {{ __('enlaces') }})
+                        </p>
+                    </div>
+                </div>
+                <button type="button"
+                        @click="linksModalOpen = false"
+                        class="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-colors shrink-0"
+                        title="{{ __('Cerrar') }}">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Lista de Enlaces con Scroll -->
+            <div class="overflow-y-auto custom-scrollbar space-y-2 pr-1 flex-1 min-h-0 max-h-[55vh]">
+                <template x-for="(item, idx) in linksModalItems" :key="'modal-link-' + idx">
+                    <div class="group flex items-center justify-between gap-2 p-3 bg-gray-50/70 dark:bg-gray-800/50 hover:bg-purple-50/60 dark:hover:bg-purple-900/20 border border-gray-200 dark:border-gray-700/80 hover:border-purple-300 dark:hover:border-purple-700 rounded-xl transition-all">
+                        <a :href="item.url"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="flex items-center gap-3 flex-1 min-w-0">
+                            <div class="w-8 h-8 rounded-lg bg-white dark:bg-gray-900 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-800/50 flex items-center justify-center shrink-0 text-xs font-bold">
+                                <span x-text="idx + 1"></span>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-bold text-gray-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 truncate transition-colors"
+                                     x-text="item.title || item.url"
+                                     :title="item.title || item.url"></div>
+                                <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate"
+                                     x-text="item.url"
+                                     :title="item.url"></div>
+                            </div>
+                        </a>
+
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button"
+                                    @click.prevent.stop="copyModalLink(item.url, idx)"
+                                    class="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-white dark:hover:bg-gray-800 rounded-lg transition-colors"
+                                    :title="copiedLinkIndex === idx ? '{{ __('¡Copiado!') }}' : '{{ __('Copiar URL') }}'">
+                                <template x-if="copiedLinkIndex === idx">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                    </svg>
+                                </template>
+                                <template x-if="copiedLinkIndex !== idx">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                </template>
+                            </button>
+
+                            <a :href="item.url"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="p-1.5 text-purple-500 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 hover:bg-white dark:hover:bg-gray-800 rounded-lg transition-colors"
+                               title="{{ __('Abrir en nueva pestaña') }}">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Pie del Modal -->
+            <div class="flex items-center justify-between gap-2 pt-4 mt-4 border-t border-gray-100 dark:border-gray-800 shrink-0">
+                <a x-show="linksModalShowUrl"
+                   :href="linksModalShowUrl"
+                   class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-purple-600 dark:text-gray-400 dark:hover:text-purple-400 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                    {{ __('Ver Ficha de Actividad') }}
+                </a>
+                <button type="button"
+                        @click="linksModalOpen = false"
+                        class="ml-auto px-4 py-2 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-bold hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+                    {{ __('Cerrar') }}
+                </button>
+            </div>
         </div>
     </div>
 </div>
