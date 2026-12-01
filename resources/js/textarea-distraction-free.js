@@ -8,7 +8,7 @@
         
         // Skip hidden, disabled, readonly or excluded textareas
         if (textarea.type === 'hidden' || textarea.readOnly || textarea.disabled) return;
-        if (textarea.closest('[data-no-fullscreen]') || textarea.closest('.no-fullscreen')) return;
+        if (textarea.closest('[data-no-fullscreen]') || textarea.closest('.no-fullscreen') || textarea.closest('.quick-notes-container')) return;
         // Skip markdown editor component textareas (it has its own built-in fullscreen toolbar button)
         if (textarea.closest('[x-data*="md-editor"]') || textarea.closest('.md-editor-container')) return;
 
@@ -57,6 +57,15 @@
         let originalStyle = '';
         let backdrop = null;
         let topBar = null;
+
+        // Keep wrapper visibility in sync when textarea is toggled via Alpine x-show / display:none
+        const syncWrapperVisibility = () => {
+            if (isFullscreen) return;
+            wrapper.style.display = textarea.style.display === 'none' ? 'none' : '';
+        };
+        syncWrapperVisibility();
+        const styleObserver = new MutationObserver(syncWrapperVisibility);
+        styleObserver.observe(textarea, { attributes: true, attributeFilter: ['style', 'hidden'] });
 
         function enterFullscreen() {
             isFullscreen = true;

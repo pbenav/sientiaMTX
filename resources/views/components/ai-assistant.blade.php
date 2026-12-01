@@ -401,7 +401,8 @@
 
             <!-- Toggle All Notes Button (Mostrar / Ocultar notas) -->
             <button type="button" 
-                @click="window.dispatchEvent(new CustomEvent('quicknote-toggle-all', { bubbles: true }))"
+                @pointerdown.stop
+                @click.stop.prevent="const targetHide = Boolean(quickNotesVisible); quickNotesVisible = !targetHide; window.dispatchEvent(new CustomEvent('quicknote-toggle-all', { bubbles: true, detail: { hide: targetHide } }))"
                 class="w-10 h-10 transition-all rounded-full shadow-lg flex items-center justify-center hover:scale-110 active:scale-95 ring-2 ring-white dark:ring-gray-950 backdrop-blur-md quick-notes-trigger pointer-events-auto shrink-0"
                 :class="quickNotesVisible ? 'bg-amber-500 text-white' : 'bg-gray-800/80 text-white hover:bg-gray-700'"
                 :title="quickNotesVisible ? '{{ __('Hide all notes') }}' : '{{ __('View all notes') }}'">
@@ -440,7 +441,7 @@
             taskId: @json($taskId ?? null),
             threadId: @json($threadId ?? null),
             messageId: @json($messageId ?? null),
-            quickNotesVisible: false,
+            quickNotesVisible: Boolean(window.__quickNotesAnyVisible),
             attachmentId: null,
 
             dimensions: { width: 420, height: 580 },

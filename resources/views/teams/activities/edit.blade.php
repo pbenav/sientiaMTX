@@ -194,13 +194,69 @@
                             $hasMemberSig = collect($agreementMeta['member_signatures'] ?? [])->contains(fn($s) => !empty($s['signed_at']));
                             $hasGuestSig  = collect($agreementMeta['guests'] ?? [])->contains(fn($g) => !empty($g['signed_at']));
                             $isTermsLocked = $hasMemberSig || $hasGuestSig;
+                            $agreementSigSource = old('metadata.signature_source', $agreementMeta['signature_source'] ?? 'generated');
+                            $agreementSourceIds = array_map('intval', old('metadata.source_attachment_ids', $agreementMeta['source_attachment_ids'] ?? []));
+                            $agreementSignableAtts = app(\App\Services\SignableAttachmentService::class)->listSignableAttachments($activity);
                         @endphp
                         <!-- DECISIÓN ESPECÍFICO -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6" x-data="{ sigSource: '{{ $agreementSigSource }}', sigAttIds: @js($agreementSourceIds) }">
                             <div class="md:col-span-2">
                                 <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed mb-4">
-                                    Define los detalles del acuerdo. Más adelante, los participantes (internos o externos) podrán firmar este documento usando Autofirma.
+                                    Define los detalles del acuerdo. Puedes redactar los términos para generar un PDF o elegir firmar directamente uno o varios archivos PDF/Office/Drive adjuntos.
                                 </p>
+
+                                @if (!$isTermsLocked)
+                                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 space-y-3 mb-4">
+                                        <input type="hidden" name="metadata[signature_source]" :value="sigSource">
+                                        <label class="block text-xs font-black uppercase tracking-wider text-gray-700 dark:text-gray-300">
+                                            Documento objeto de firma
+                                        </label>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <button type="button" @click="sigSource = 'generated'"
+                                                    :class="sigSource === 'generated' ? 'border-violet-500 bg-violet-50/70 dark:bg-violet-950/30 text-violet-800 dark:text-violet-200 ring-1 ring-violet-500' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400'"
+                                                    class="p-3 rounded-xl border text-left transition-all">
+                                                <div class="text-xs font-bold">Texto de Términos del Acuerdo</div>
+                                                <div class="text-[10px] opacity-75 mt-0.5">Genera el PDF a firmar desde el editor inferior.</div>
+                                            </button>
+                                            <button type="button" @click="sigSource = 'attachments'"
+                                                    :class="sigSource === 'attachments' ? 'border-violet-500 bg-violet-50/70 dark:bg-violet-950/30 text-violet-800 dark:text-violet-200 ring-1 ring-violet-500' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400'"
+                                                    class="p-3 rounded-xl border text-left transition-all">
+                                                <div class="text-xs font-bold">PDF(s) adjunto(s) directamente</div>
+                                                <div class="text-[10px] opacity-75 mt-0.5">Sin generar PDF de texto; firma tus archivos (Local, Drive u OnlyOffice).</div>
+                                            </button>
+                                        </div>
+
+                                        <div x-show="sigSource === 'attachments'" x-cloak class="space-y-2 pt-1">
+                                            @if($agreementSignableAtts->isEmpty())
+                                                <p class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded-xl p-3">
+                                                    No hay adjuntos PDF, de Google Drive ni de OnlyOffice en este acuerdo todavía. Sube primero el archivo y luego selecciónalo aquí o desde la ficha del acuerdo.
+                                                </p>
+                                            @else
+                                                <div class="max-h-44 overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
+                                                    @foreach($agreementSignableAtts as $att)
+                                                        <label class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 hover:border-violet-400 cursor-pointer">
+                                                            <div class="flex items-center gap-2.5 min-w-0">
+                                                                <input type="checkbox"
+                                                                       name="metadata[source_attachment_ids][]"
+                                                                       value="{{ $att['id'] }}"
+                                                                       x-model.number="sigAttIds"
+                                                                       class="rounded border-gray-300 dark:border-gray-600 text-violet-600 focus:ring-violet-500 w-4 h-4 shrink-0">
+                                                                <div class="min-w-0">
+                                                                    <div class="text-xs font-bold text-gray-800 dark:text-gray-200 truncate">{{ $att['file_name'] }}</div>
+                                                                    <div class="text-[10px] text-gray-400">{{ $att['size_human'] }} · {{ $att['created_at'] }}</div>
+                                                                </div>
+                                                            </div>
+                                                            <span class="shrink-0 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md
+                                                                {{ $att['origin'] === 'google_drive' ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : ($att['origin'] === 'onlyoffice' ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300') }}">
+                                                                {{ $att['origin_label'] }}
+                                                            </span>
+                                                        </label>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endif
                             </div>
 
                             <div class="md:col-span-2">

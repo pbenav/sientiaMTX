@@ -104,6 +104,9 @@ class CircuitExecutionController extends Controller
             'circuit_template_id' => 'nullable',
             'title' => 'nullable|string|max:255',
             'notes' => 'nullable|string',
+            'document_source' => 'nullable|string|in:generated,attachments',
+            'source_attachment_ids' => 'nullable|array',
+            'source_attachment_ids.*' => 'integer',
             'steps' => 'nullable|array',
             'steps.*.name' => 'nullable|string|max:255',
             'steps.*.action_type' => 'nullable|string|in:endorsement,justification,approval,publication',
@@ -161,9 +164,30 @@ class CircuitExecutionController extends Controller
             }
         }
 
+        $documentSource = $request->input('document_source', 'generated');
+        $metadata = ['document_source' => $documentSource];
+
+        if ($documentSource === 'attachments') {
+            $selectedIds = $request->input('source_attachment_ids', []);
+            $signableSvc = app(\App\Services\SignableAttachmentService::class);
+            $validModels = $signableSvc->resolveSelectedModels($circuitable, $selectedIds);
+
+            if ($validModels->isEmpty()) {
+                return redirect()->back()->with('warning', 'Debes seleccionar al menos un archivo adjunto (PDF, Google Drive u OnlyOffice) para tramitar.');
+            }
+
+            $metadata['source_attachment_ids'] = $validModels->pluck('id')->map(fn($v) => (int) $v)->values()->all();
+            $metadata['source_attachments_info'] = $validModels->map(fn($att) => [
+                'id'        => (int) $att->id,
+                'file_name' => (string) ($att->file_name ?? 'documento.pdf'),
+                'origin'    => $signableSvc->detectOrigin($att),
+            ])->values()->all();
+        }
+
         $startData = [
             'title' => $request->title,
             'notes' => $request->notes,
+            'metadata' => $metadata,
         ];
 
         if ($isAdhoc && $request->filled('steps')) {
@@ -246,7 +270,7 @@ class CircuitExecutionController extends Controller
         }
 
         $existingSignaturesCount = $circuit->steps()->whereNotNull('signed_at')->count();
-        $sigCoords = $pdfService->detectSignatureCoordinates($pdfPath, $existingSignaturesCount);
+        $sigCoords = $pdfService->detectSignatureCoordinates($pdfPath, $existingSignaturesCount, $circuit);
 
         return view('circuits.signature.portal', [
             'team' => $team,
@@ -362,6 +386,17 @@ class CircuitExecutionController extends Controller
                 ];
 
                 $circuit->updateQuietly(['signed_document_path' => $path]);
+
+                try {
+                    app(\App\Services\Circuits\CircuitPdfService::class)->syncAttachment(
+                        $circuit,
+                        $path,
+                        $file->getClientOriginalName() ?: basename($path),
+                        'Documento (Circuito #' . $circuit->id . ')'
+                    );
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("Error syncing signed file attachment for circuit {$circuit->id}: " . $e->getMessage());
+                }
             }
 
             if ($request->filled('signature_data_json')) {
@@ -378,6 +413,21 @@ class CircuitExecutionController extends Controller
                 $request->comments,
                 $additionalData
             );
+
+            // Si se firma con Conformidad Acreditada (CSV) sobre PDF(s) adjunto(s), estampar el sello CSV/QR directamente en el PDF
+            if (
+                $request->decision === 'approved'
+                && ($request->input('signature_method') === 'internal_certificate')
+                && !$request->hasFile('signed_file')
+                && ($circuit->metadata['document_source'] ?? 'generated') === 'attachments'
+            ) {
+                try {
+                    $pdfService = app(\App\Services\Circuits\CircuitPdfService::class);
+                    $pdfService->stampCsvOnAttachedDocument($circuit, Auth::user());
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("Error stamping CSV on attached PDF for circuit {$circuit->id}: " . $e->getMessage());
+                }
+            }
 
             // Generar o actualizar el Recibo Oficial de Tramitación con la huella real del documento firmado
             try {

@@ -41,8 +41,11 @@ class PublicMicrositeController extends Controller
             ->with(['team', 'user']);
 
         if ($request->filled('q')) {
-            $query->where('title', 'like', '%' . $request->q . '%')
-                  ->orWhere('city', 'like', '%' . $request->q . '%');
+            $search = $request->q;
+            $query->where(function ($sub) use ($search) {
+                $sub->where('title', 'like', '%' . $search . '%')
+                    ->orWhere('city', 'like', '%' . $search . '%');
+            });
         }
 
         $microsites = $query->latest()->paginate(20);

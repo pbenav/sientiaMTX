@@ -10,7 +10,149 @@
 
     $displayDescription  = $activity->description  ?: ($activity->parent?->description ?? null);
     $displayObservations = $activity->observations ?: ($activity->parent?->observations ?? null);
+
+    $hasMemberSig = collect($meta['member_signatures'] ?? [])->contains(fn($s) => !empty($s['signed_at']));
+    $hasGuestSig  = collect($meta['guests'] ?? [])->contains(fn($g) => !empty($g['signed_at']));
+    $hasAnySignature = $hasMemberSig || $hasGuestSig;
+    $signatureSource = $meta['signature_source'] ?? 'generated';
+    $selectedSourceIds = array_map('intval', $meta['source_attachment_ids'] ?? []);
+    $sourceAttachmentsInfo = $meta['source_attachments_info'] ?? [];
+    $signableAttachments = app(\App\Services\SignableAttachmentService::class)->listSignableAttachments($activity);
+    $canConfigureSource = !$hasAnySignature && auth()->check() && auth()->user()->can('update', $activity);
 @endphp
+
+{{-- ⓪ Documento objeto de firma (Texto vs PDF(s) adjunto(s)) y Recibo Oficial --}}
+<div x-data="{
+        source: '{{ $signatureSource }}',
+        selectedIds: @js($selectedSourceIds),
+        editingSource: false
+     }"
+     class="bg-white dark:bg-gray-900 border border-violet-200/80 dark:border-violet-800/40 rounded-2xl p-5 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl {{ $signatureSource === 'attachments' ? 'bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400' : 'bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400' }} flex items-center justify-center shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+            </div>
+            <div class="min-w-0">
+                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">Documento objeto de firma</p>
+                @if($signatureSource === 'attachments')
+                    <p class="text-sm font-bold text-gray-900 dark:text-white">
+                        Firma directa sobre PDF(s) adjunto(s)
+                        <span class="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                            ({{ count($selectedSourceIds) }} {{ count($selectedSourceIds) === 1 ? 'archivo' : 'archivos' }})
+                        </span>
+                    </p>
+                    @if(!empty($sourceAttachmentsInfo))
+                        <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                            {{ collect($sourceAttachmentsInfo)->pluck('file_name')->implode(' · ') }}
+                        </p>
+                    @endif
+                @else
+                    <p class="text-sm font-bold text-gray-900 dark:text-white">
+                        PDF generado desde los Términos del Acuerdo
+                    </p>
+                @endif
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+            @if($hasAnySignature)
+                <a href="{{ route('agreements.signature.receipt', [$team, $activity]) }}"
+                   target="_blank"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Recibo de Firma (CSV)
+                </a>
+            @endif
+
+            @if($canConfigureSource)
+                <button type="button"
+                        @click="editingSource = !editingSource"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-gray-100 hover:bg-violet-50 dark:bg-gray-800 dark:hover:bg-violet-900/30 text-gray-700 dark:text-gray-300 hover:text-violet-700 dark:hover:text-violet-300 border border-gray-200 dark:border-gray-700 transition-colors cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span x-text="editingSource ? 'Cerrar configuración' : 'Elegir qué firmar'"></span>
+                </button>
+            @endif
+        </div>
+    </div>
+
+    @if($canConfigureSource)
+        <form x-show="editingSource"
+              x-cloak
+              action="{{ route('agreements.signature.update-source', [$team, $activity]) }}"
+              method="POST"
+              class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 space-y-3">
+            @csrf
+            @method('PATCH')
+            <input type="hidden" name="signature_source" :value="source">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button"
+                        @click="source = 'generated'"
+                        :class="source === 'generated' ? 'border-violet-500 bg-violet-50/70 dark:bg-violet-950/30 text-violet-800 dark:text-violet-200 ring-1 ring-violet-500' : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400'"
+                        class="p-3 rounded-xl border text-left transition-all">
+                    <div class="text-xs font-bold">Texto de Términos del Acuerdo</div>
+                    <div class="text-[10px] opacity-75 mt-0.5">Genera el PDF del acuerdo a partir del texto redactado.</div>
+                </button>
+                <button type="button"
+                        @click="source = 'attachments'"
+                        :class="source === 'attachments' ? 'border-violet-500 bg-violet-50/70 dark:bg-violet-950/30 text-violet-800 dark:text-violet-200 ring-1 ring-violet-500' : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400'"
+                        class="p-3 rounded-xl border text-left transition-all">
+                    <div class="text-xs font-bold">PDF(s) adjunto(s) directamente</div>
+                    <div class="text-[10px] opacity-75 mt-0.5">Firma uno o varios archivos (Local, Google Drive u OnlyOffice).</div>
+                </button>
+            </div>
+
+            <div x-show="source === 'attachments'" x-cloak class="space-y-2">
+                @if($signableAttachments->isEmpty())
+                    <p class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded-xl p-3">
+                        No hay adjuntos PDF, de Google Drive ni de OnlyOffice en este acuerdo todavía. Sube primero el documento en la pestaña de Adjuntos.
+                    </p>
+                @else
+                    <div class="max-h-48 overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
+                        @foreach($signableAttachments as $att)
+                            <label class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 hover:border-violet-400 cursor-pointer">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <input type="checkbox"
+                                           name="source_attachment_ids[]"
+                                           value="{{ $att['id'] }}"
+                                           x-model.number="selectedIds"
+                                           class="rounded border-gray-300 dark:border-gray-600 text-violet-600 focus:ring-violet-500 w-4 h-4 shrink-0">
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-bold text-gray-800 dark:text-gray-200 truncate">{{ $att['file_name'] }}</div>
+                                        <div class="text-[10px] text-gray-400">{{ $att['size_human'] }} · {{ $att['created_at'] }}</div>
+                                    </div>
+                                </div>
+                                <span class="shrink-0 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md
+                                    {{ $att['origin'] === 'google_drive' ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : ($att['origin'] === 'onlyoffice' ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300') }}">
+                                    {{ $att['origin_label'] }}
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" @click="editingSource = false" class="px-3 py-1.5 text-xs font-bold text-gray-500 hover:text-gray-700">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        :disabled="source === 'attachments' && selectedIds.length === 0"
+                        class="px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-violet-600 hover:bg-violet-700 disabled:bg-violet-300 disabled:cursor-not-allowed text-white shadow-sm transition-colors">
+                    Guardar configuración
+                </button>
+            </div>
+        </form>
+    @endif
+</div>
 
 {{-- ① Descripción (compacta, con scroll) --}}
 @if ($displayDescription)

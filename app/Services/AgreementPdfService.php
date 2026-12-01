@@ -37,6 +37,12 @@ class AgreementPdfService
             return null;
         }
 
+        // 0. Modo PDF(s) adjunto(s): firmar directamente el/los archivo(s) subido(s) sin generar PDF de texto
+        $meta = $activity->metadata ?? [];
+        if (($meta['signature_source'] ?? 'generated') === 'attachments' && !empty($meta['source_attachment_ids'])) {
+            return $this->prepareAttachedPdfForAgreement($activity, $team, $meta['source_attachment_ids']);
+        }
+
         // 1. Preparar el contenido convirtiendo Markdown a HTML
         $terms = $activity->metadata['terms'] ?? $activity->description;
         $htmlContent = $terms 
@@ -99,10 +105,11 @@ class AgreementPdfService
             $signaturePage = (int) $matches[1];
         }
 
-        // Buscar otros adjuntos PDF que no sean acuerdos generados
+        // Buscar otros adjuntos PDF que no sean acuerdos o recibos generados
         $pdfAttachments = $activity->attachments()
             ->where('mime_type', 'application/pdf')
             ->where('file_name', 'not like', 'Acuerdo_%')
+            ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
             ->orderBy('created_at', 'asc')
             ->get();
 
@@ -167,5 +174,240 @@ class AgreementPdfService
         ]);
 
         return $attachment;
+    }
+
+    /**
+     * Prepara directamente uno o varios adjuntos (PDF local, Google Drive u OnlyOffice)
+     * como documento de firma del acuerdo, sin generar documento alguno desde texto.
+     *
+     * @param  array<int>  $attachmentIds
+     */
+    protected function prepareAttachedPdfForAgreement(Activity $activity, Team $team, array $attachmentIds): ?ActivityAttachment
+    {
+        $signableSvc = app(SignableAttachmentService::class);
+        $selectedModels = $signableSvc->resolveSelectedModels($activity, $attachmentIds);
+
+        if ($selectedModels->isEmpty()) {
+            return null;
+        }
+
+        $built = $signableSvc->buildPdfFromAttachments($selectedModels, auth()->user() ?? $activity->creator, $team->id);
+        if (!$built || empty($built['content'])) {
+            return null;
+        }
+
+        $directory = "activities/{$activity->id}";
+        if (!Storage::disk('local')->exists($directory)) {
+            Storage::disk('local')->makeDirectory($directory);
+        }
+
+        $fileName = 'Acuerdo_' . date('Ymd_Hi') . '_' . Str::slug($activity->title) . '.pdf';
+        $filePath = "{$directory}/{$fileName}";
+        Storage::disk('local')->put($filePath, $built['content']);
+
+        $meta = $activity->metadata ?? [];
+        $meta['signature_page'] = -1;
+        $meta['source_attachments_info'] = $built['sources'];
+        $activity->updateQuietly(['metadata' => $meta]);
+
+        return ActivityAttachment::create([
+            'activity_id'    => $activity->id,
+            'uploaded_by_id' => auth()->id() ?? $activity->created_by_id,
+            'file_name'      => $fileName,
+            'file_path'      => $filePath,
+            'disk'           => 'local',
+            'mime_type'      => 'application/pdf',
+            'file_size'      => Storage::disk('local')->size($filePath),
+            'label'          => 'Documento a Firmar (Acuerdo #' . $activity->id . ')',
+        ]);
+    }
+
+    /**
+     * Estampa el sello CSV/QR sobre el PDF adjunto del acuerdo (cuando se firma internamente sin AutoFirma).
+     */
+    public function stampCsvOnAttachedPdf(Activity $activity, Team $team, string $signerName): ?ActivityAttachment
+    {
+        $attachment = $activity->attachments()
+            ->where('mime_type', 'application/pdf')
+            ->where('file_name', 'like', '%Acuerdo_%')
+            ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
+            ->latest()
+            ->first();
+
+        if (!$attachment) {
+            $attachment = $this->generateAndAttach($activity, $team);
+        }
+
+        if (!$attachment || !Storage::disk($attachment->disk)->exists($attachment->file_path)) {
+            return null;
+        }
+
+        $csv = $this->ensureAgreementCsv($activity);
+        $verifyUrl = route('teams.activities.show', [$team, $activity]);
+
+        $pdfContent = Storage::disk($attachment->disk)->get($attachment->file_path);
+        $stampedBinary = app(PdfStampingService::class)->stampPdf($pdfContent, $signerName, $csv, $verifyUrl);
+
+        $directory = "activities/{$activity->id}/signed";
+        if (!Storage::disk('local')->exists($directory)) {
+            Storage::disk('local')->makeDirectory($directory);
+        }
+
+        $fileName = now()->format('Y-m-d-H-i-s') . '-Acuerdo_' . Str::slug($activity->title) . '.pdf';
+        $filePath = "{$directory}/{$fileName}";
+        Storage::disk('local')->put($filePath, $stampedBinary);
+
+        // Limpiar versiones firmadas previas
+        $oldSigned = $activity->attachments()
+            ->where('file_path', 'like', "activities/{$activity->id}/signed/%")
+            ->get();
+        foreach ($oldSigned as $old) {
+            Storage::disk($old->disk)->delete($old->file_path);
+            $old->delete();
+        }
+
+        return ActivityAttachment::create([
+            'activity_id'    => $activity->id,
+            'uploaded_by_id' => auth()->id() ?? $activity->created_by_id,
+            'file_name'      => $fileName,
+            'file_path'      => $filePath,
+            'disk'           => 'local',
+            'mime_type'      => 'application/pdf',
+            'file_size'      => strlen($stampedBinary),
+            'label'          => 'Documento Firmado (Acuerdo #' . $activity->id . ')',
+        ]);
+    }
+
+    /**
+     * Genera o actualiza el Recibo Oficial de Firma del Acuerdo con CSV, QR y huella SHA-256 real.
+     */
+    public function generateReceiptDocument(Activity $activity, Team $team): ?ActivityAttachment
+    {
+        if ($activity->type !== 'agreement') {
+            return null;
+        }
+
+        $activity->refresh();
+        $meta = $activity->metadata ?? [];
+        $csv = $this->ensureAgreementCsv($activity);
+
+        // Localizar el último PDF del acuerdo (priorizando el firmado)
+        $signedAttachment = $activity->attachments()
+            ->where('mime_type', 'application/pdf')
+            ->where('file_name', 'like', '%Acuerdo_%')
+            ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
+            ->latest()
+            ->first();
+
+        $signedDocHash = hash('sha256', 'AGREEMENT:' . $activity->id);
+        $signedDocName = $signedAttachment?->file_name ?? 'Acuerdo.pdf';
+        $signedDocSize = $signedAttachment?->file_size ?? 0;
+
+        if ($signedAttachment && Storage::disk($signedAttachment->disk)->exists($signedAttachment->file_path)) {
+            $binary = Storage::disk($signedAttachment->disk)->get($signedAttachment->file_path);
+            $signedDocHash = hash('sha256', $binary);
+            $signedDocSize = strlen($binary);
+        }
+
+        // Consolidar lista completa de firmantes (internos + externos)
+        $allSigners = [];
+        $usersById = $activity->assignedTo->keyBy('id');
+        foreach ($meta['member_signatures'] ?? [] as $ms) {
+            $u = $usersById[$ms['user_id'] ?? 0] ?? \App\Models\User::find($ms['user_id'] ?? 0);
+            $allSigners[] = [
+                'name'      => $ms['name'] ?? $u?->name ?? 'Miembro del equipo',
+                'email'     => $ms['email'] ?? $u?->email ?? '',
+                'scope'     => 'Interno',
+                'signed_at' => $ms['signed_at'] ?? null,
+            ];
+        }
+        foreach ($meta['guests'] ?? [] as $guest) {
+            $allSigners[] = [
+                'name'      => $guest['name'] ?? 'Firmante externo',
+                'email'     => $guest['email'] ?? '',
+                'scope'     => 'Externo',
+                'signed_at' => $guest['signed_at'] ?? null,
+            ];
+        }
+
+        $verifyUrl = route('teams.activities.show', [$team, $activity]);
+        $qrSvg = base64_encode(\SimpleSoftwareIO\QrCode\Facades\QrCode::size(180)->errorCorrection('M')->margin(0)->generate($verifyUrl));
+
+        $pdf = Pdf::loadView('pdf.agreement-receipt', [
+            'activity'              => $activity,
+            'team'                  => $team,
+            'csv'                   => $csv,
+            'qrSvg'                 => $qrSvg,
+            'signedDocHash'         => $signedDocHash,
+            'signedDocName'         => $signedDocName,
+            'signedDocSize'         => $signedDocSize,
+            'signatureSource'       => $meta['signature_source'] ?? 'generated',
+            'sourceAttachmentsInfo' => $meta['source_attachments_info'] ?? [],
+            'allSigners'            => $allSigners,
+        ]);
+
+        $pdf->setPaper('A4', 'portrait');
+        $pdf->setOptions(['isHtml5ParserEnabled' => true, 'isRemoteEnabled' => true]);
+        $receiptBinary = $pdf->output();
+
+        $directory = "activities/{$activity->id}";
+        if (!Storage::disk('local')->exists($directory)) {
+            Storage::disk('local')->makeDirectory($directory);
+        }
+
+        $fileName = 'Recibo_Firma_Acuerdo_' . $activity->id . '_' . Str::slug($activity->title) . '.pdf';
+        $filePath = "{$directory}/{$fileName}";
+        Storage::disk('local')->put($filePath, $receiptBinary);
+
+        $meta = $activity->metadata ?? [];
+        $meta['receipt_document_path'] = $filePath;
+        $activity->updateQuietly(['metadata' => $meta]);
+
+        $label = 'Recibo Oficial de Firma (Acuerdo #' . $activity->id . ')';
+        $existing = $activity->attachments()
+            ->where(function ($q) use ($filePath, $label) {
+                $q->where('file_path', $filePath)->orWhere('label', $label);
+            })
+            ->first();
+
+        if ($existing) {
+            $existing->update([
+                'file_name' => $fileName,
+                'file_path' => $filePath,
+                'disk'      => 'local',
+                'mime_type' => 'application/pdf',
+                'file_size' => strlen($receiptBinary),
+                'label'     => $label,
+            ]);
+            return $existing;
+        }
+
+        return ActivityAttachment::create([
+            'activity_id'    => $activity->id,
+            'uploaded_by_id' => auth()->id() ?? $activity->created_by_id,
+            'file_name'      => $fileName,
+            'file_path'      => $filePath,
+            'disk'           => 'local',
+            'mime_type'      => 'application/pdf',
+            'file_size'      => strlen($receiptBinary),
+            'label'          => $label,
+        ]);
+    }
+
+    /**
+     * Garantiza y devuelve el CSV único de un acuerdo.
+     */
+    public function ensureAgreementCsv(Activity $activity): string
+    {
+        $meta = $activity->metadata ?? [];
+        if (!empty($meta['agreement_csv'])) {
+            return (string) $meta['agreement_csv'];
+        }
+
+        $csv = 'CSV-ACU-' . strtoupper(Str::random(4)) . '-' . sprintf('%06d', $activity->id) . '-' . strtoupper(Str::random(4));
+        $meta['agreement_csv'] = $csv;
+        $activity->updateQuietly(['metadata' => $meta]);
+
+        return $csv;
     }
 }

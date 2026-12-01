@@ -104,6 +104,16 @@ Route::middleware('auth')->post('agreements/signature/{team}/{activity}/sign-int
     ->name('agreements.signature.sign-internal')
     ->withoutScopedBindings();
 
+// Configurar origen del documento a firmar en acuerdos (texto vs PDF(s) adjunto(s))
+Route::middleware('auth')->patch('agreements/signature/{team}/{activity}/source', [\App\Http\Controllers\AgreementSignatureController::class, 'updateSignatureSource'])
+    ->name('agreements.signature.update-source')
+    ->withoutScopedBindings();
+
+// Descarga del recibo oficial de firma del acuerdo (CSV + SHA-256)
+Route::middleware('auth')->get('agreements/signature/{team}/{activity}/receipt', [\App\Http\Controllers\AgreementSignatureController::class, 'downloadReceipt'])
+    ->name('agreements.signature.receipt')
+    ->withoutScopedBindings();
+
 // Landing page — shown to all (auth users see a CTA to their dashboard)
 Route::get('/', function () {
     if (auth()->check()) {

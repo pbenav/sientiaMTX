@@ -195,15 +195,22 @@ class ActivityAttachment extends Model
             return false; // Archivos en GDrive no se abren en OnlyOffice directamente
         }
 
+        // No permitir editar en OnlyOffice PDFs ya firmados, de circuito o recibos oficiales
+        if (\App\Services\OnlyOfficeService::isImmutableSignedPdf($this)) {
+            return false;
+        }
+
         $extension = strtolower(pathinfo($this->file_name, PATHINFO_EXTENSION));
-        return in_array($extension, [
-            // Word
-            'doc', 'docx', 'rtf', 'odt', 'txt',
-            // Excel
-            'xls', 'xlsx', 'ods', 'csv',
-            // Powerpoint
-            'ppt', 'pptx', 'odp'
-        ]);
+        $map = config('onlyoffice.extensions', []);
+
+        $allExtensions = array_merge(
+            $map['word']  ?? ['doc', 'docx', 'rtf', 'odt', 'txt'],
+            $map['cell']  ?? ['xls', 'xlsx', 'ods', 'csv'],
+            $map['slide'] ?? ['ppt', 'pptx', 'odp'],
+            $map['pdf']   ?? ['pdf']
+        );
+
+        return in_array($extension, $allExtensions, true);
     }
 
     /**

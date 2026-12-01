@@ -315,6 +315,121 @@ class GoogleDriveService
     }
 
     /**
+     * Extrae el ID de archivo de Google Drive a partir de una URL o identificador directo.
+     */
+    public function extractFileIdFromUrl(?string $urlOrId): ?string
+    {
+        if (empty($urlOrId)) {
+            return null;
+        }
+
+        $trimmed = trim($urlOrId);
+        if (preg_match('#/d/([a-zA-Z0-9_-]{10,})#', $trimmed, $m)) {
+            return $m[1];
+        }
+        if (preg_match('#[?&]id=([a-zA-Z0-9_-]{10,})#', $trimmed, $m)) {
+            return $m[1];
+        }
+        if (preg_match('#^[a-zA-Z0-9_-]{15,}$#', $trimmed)) {
+            return $trimmed;
+        }
+
+        return null;
+    }
+
+    /**
+     * Descarga o exporta un archivo de Google Drive como contenido binario PDF.
+     * Soporta PDFs nativos, Google Docs/Sheets/Slides (exportación directa a PDF)
+     * y documentos de Office (conversión local con LibreOffice).
+     *
+     * @return array{content: string, name: string, mimeType: string}|null
+     */
+    public function downloadFileAsPdf(User $user, string $fileId, ?int $teamId = null): ?array
+    {
+        $token = $this->getValidToken($user, $teamId);
+        if (!$token) {
+            return null;
+        }
+
+        try {
+            $metaResponse = Http::withToken($token)->timeout(30)->get($this->baseUrl . "/files/{$fileId}", [
+                'fields' => 'mimeType,size,name,shortcutDetails',
+                'supportsAllDrives' => 'true',
+            ]);
+
+            if (!$metaResponse->successful()) {
+                Log::error("Google Drive Meta Error (PDF) for {$fileId}: " . $metaResponse->body());
+                return null;
+            }
+
+            $mimeType = (string) $metaResponse->json('mimeType', '');
+            $name = (string) $metaResponse->json('name', 'documento.pdf');
+
+            if ($mimeType === 'application/vnd.google-apps.shortcut') {
+                $targetId = $metaResponse->json('shortcutDetails.targetId');
+                return $targetId ? $this->downloadFileAsPdf($user, $targetId, $teamId) : null;
+            }
+
+            // 1. Google Workspace nativos (Docs, Sheets, Slides, Drawings) -> exportar a PDF
+            if (str_starts_with($mimeType, 'application/vnd.google-apps.')) {
+                $response = Http::withToken($token)->timeout(120)->get($this->baseUrl . "/files/{$fileId}/export", [
+                    'mimeType' => 'application/pdf',
+                    'supportsAllDrives' => 'true',
+                ]);
+
+                if ($response->successful() && str_starts_with($response->body(), '%PDF')) {
+                    return [
+                        'content'  => $response->body(),
+                        'name'     => str_ends_with(strtolower($name), '.pdf') ? $name : ($name . '.pdf'),
+                        'mimeType' => 'application/pdf',
+                    ];
+                }
+
+                Log::error("Google Drive Export PDF Error for {$name} ({$fileId}): " . $response->status());
+                return null;
+            }
+
+            // 2. Archivo binario (PDF directo o documento de Office convertible)
+            $response = Http::withToken($token)->timeout(120)->get($this->baseUrl . "/files/{$fileId}", [
+                'alt' => 'media',
+                'supportsAllDrives' => 'true',
+            ]);
+
+            if (!$response->successful()) {
+                Log::error("Google Drive Download Error for {$name} ({$fileId}): " . $response->status());
+                return null;
+            }
+
+            $body = $response->body();
+            if ($mimeType === 'application/pdf' || str_starts_with($body, '%PDF')) {
+                return [
+                    'content'  => $body,
+                    'name'     => $name,
+                    'mimeType' => 'application/pdf',
+                ];
+            }
+
+            // 3. Si es un archivo de Office guardado en Drive (.docx, .xlsx, .pptx, .odt...), convertir con LibreOffice
+            $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            if (in_array($ext, ['docx', 'doc', 'odt', 'rtf', 'xlsx', 'xls', 'ods', 'pptx', 'ppt', 'odp'], true)) {
+                $converted = app(\App\Services\SignableAttachmentService::class)->convertOfficeBinaryToPdf($body, $ext);
+                if ($converted) {
+                    return [
+                        'content'  => $converted,
+                        'name'     => pathinfo($name, PATHINFO_FILENAME) . '.pdf',
+                        'mimeType' => 'application/pdf',
+                    ];
+                }
+            }
+
+            return null;
+        } catch (\Throwable $e) {
+            Log::error("Error downloading Google Drive file as PDF ({$fileId}): " . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
      * Delete a file from Google Drive
      */
     public function deleteFile(User $user, string $fileId, ?int $teamId = null): bool

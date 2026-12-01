@@ -265,16 +265,22 @@ class TaskAttachment extends Model
     public function getIsOfficeCompatibleAttribute(): bool
     {
         if ($this->storage_provider === 'google') return false;
+
+        // No permitir editar en OnlyOffice PDFs ya firmados, de circuito o recibos oficiales
+        if (\App\Services\OnlyOfficeService::isImmutableSignedPdf($this)) {
+            return false;
+        }
         
         $ext = strtolower(pathinfo($this->file_name, PATHINFO_EXTENSION));
         $map = config('onlyoffice.extensions', []);
         
         $allExtensions = array_merge(
-            $map['word'] ?? [],
-            $map['cell'] ?? [],
-            $map['slide'] ?? []
+            $map['word']  ?? [],
+            $map['cell']  ?? [],
+            $map['slide'] ?? [],
+            $map['pdf']   ?? []
         );
         
-        return in_array($ext, $allExtensions);
+        return in_array($ext, $allExtensions, true);
     }
 }

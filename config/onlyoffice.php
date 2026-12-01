@@ -6,9 +6,10 @@ return [
     
     // Extensions that onlyoffice handles
     'extensions' => [
-        'word' => ['docx', 'doc', 'odt', 'rtf', 'txt'],
-        'cell' => ['xlsx', 'xls', 'ods', 'csv'],
+        'word'  => ['docx', 'doc', 'odt', 'rtf', 'txt'],
+        'cell'  => ['xlsx', 'xls', 'ods', 'csv'],
         'slide' => ['pptx', 'ppt', 'odp'],
+        'pdf'   => ['pdf'],
     ],
     // Configuración para comunicaciones internas directas (LAN)
     'internal_app_url' => env('ONLYOFFICE_INTERNAL_APP_URL'),

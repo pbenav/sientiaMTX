@@ -40,10 +40,11 @@ class AgreementSignatureController extends Controller
                 ->with('info', 'Ya has firmado este acuerdo.');
         }
 
-        // Obtener o generar el PDF (solo los generados o firmados, que contienen 'Acuerdo_')
+        // Obtener o generar el PDF (solo los generados o firmados, que contienen 'Acuerdo_', excluyendo recibos)
         $attachment = $activity->attachments()
                                ->where('mime_type', 'application/pdf')
                                ->where('file_name', 'like', '%Acuerdo_%')
+                               ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
                                ->latest()
                                ->first();
 
@@ -52,12 +53,15 @@ class AgreementSignatureController extends Controller
             $attachment = $pdfService->generateAndAttach($activity, $team);
         }
 
+        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment);
+
         return view('agreements.signature.show', [
             'team'        => $team,
             'activity'    => $activity,
             'attachment'  => $attachment,
             'signerEmail' => $user->email,
             'isInternal'  => true,
+            'sigCoords'   => $sigCoords,
         ]);
     }
 
@@ -101,10 +105,11 @@ class AgreementSignatureController extends Controller
             abort(403, 'Falta el identificador del firmante.');
         }
 
-        // 4. Buscar el PDF base o el último PDF firmado. Si no existe, generarlo.
+        // 4. Buscar el PDF base o el último PDF firmado (excluyendo recibos). Si no existe, generarlo.
         $attachment = $activity->attachments()
                                ->where('mime_type', 'application/pdf')
                                ->where('file_name', 'like', '%Acuerdo_%')
+                               ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
                                ->latest()
                                ->first();
         
@@ -114,12 +119,15 @@ class AgreementSignatureController extends Controller
             $attachment = $pdfService->generateAndAttach($activity, $team);
         }
 
+        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment);
+
         // Retornar la vista de firma
         return view('agreements.signature.show', [
             'team'        => $team,
             'activity'    => $activity,
             'attachment'  => $attachment,
             'signerEmail' => $signerEmail,
+            'sigCoords'   => $sigCoords,
         ]);
     }
 
@@ -191,6 +199,13 @@ class AgreementSignatureController extends Controller
             $lockedActivity->updateQuietly(['metadata' => $meta]);
         });
 
+        // Generar o actualizar el Recibo Oficial de Firma del Acuerdo con CSV y huella SHA-256 real
+        try {
+            app(AgreementPdfService::class)->generateReceiptDocument($activity->fresh(), $team);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Error generating receipt for agreement {$activity->id}: " . $e->getMessage());
+        }
+
         $redirect = route('agreements.signature.success');
         if (auth()->check()) {
             $redirect = route('teams.activities.show', [$team, $activity]);
@@ -231,6 +246,7 @@ class AgreementSignatureController extends Controller
         $attachment = $activity->attachments()
                                ->where('mime_type', 'application/pdf')
                                ->where('file_name', 'like', '%Acuerdo_%')
+                               ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
                                ->latest()
                                ->first();
 
@@ -338,21 +354,35 @@ class AgreementSignatureController extends Controller
             $meta['member_signatures'] = $memberSignatures;
             $lockedActivity->updateQuietly(['metadata' => $meta]);
 
-            // Eliminar los PDFs base anteriores generados automáticamente (no los adjuntos subidos por usuarios ni los firmados externamente)
-            $oldBaseAttachments = $lockedActivity->attachments()
-                ->where('mime_type', 'application/pdf')
-                ->where('file_name', 'like', 'Acuerdo_%')
-                ->where('file_path', 'not like', '%/signed/%')
-                ->get();
-                
-            foreach ($oldBaseAttachments as $old) {
-                \Illuminate\Support\Facades\Storage::disk($old->disk)->delete($old->file_path);
-                $old->delete();
+            $pdfService = app(\App\Services\AgreementPdfService::class);
+
+            if (($meta['signature_source'] ?? 'generated') === 'attachments' && !empty($meta['source_attachment_ids'])) {
+                // Modo PDF adjunto: estampar el sello CSV/QR sobre el propio PDF adjunto sin generar documento de texto
+                $pdfService->stampCsvOnAttachedPdf($lockedActivity, $team, $user->name);
+            } else {
+                // Eliminar los PDFs base anteriores generados automáticamente (no los adjuntos subidos por usuarios ni los firmados externamente)
+                $oldBaseAttachments = $lockedActivity->attachments()
+                    ->where('mime_type', 'application/pdf')
+                    ->where('file_name', 'like', 'Acuerdo_%')
+                    ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
+                    ->where('file_path', 'not like', '%/signed/%')
+                    ->get();
+                    
+                foreach ($oldBaseAttachments as $old) {
+                    \Illuminate\Support\Facades\Storage::disk($old->disk)->delete($old->file_path);
+                    $old->delete();
+                }
+
+                // Regenerar el PDF con la nueva firma
+                $pdfService->generateAndAttach($lockedActivity, $team);
             }
 
-            // Regenerar el PDF con la nueva firma
-            $pdfService = app(\App\Services\AgreementPdfService::class);
-            $pdfService->generateAndAttach($lockedActivity, $team);
+            // Generar o actualizar el Recibo Oficial de Firma del Acuerdo
+            try {
+                $pdfService->generateReceiptDocument($lockedActivity->fresh(), $team);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Error generating receipt for agreement {$lockedActivity->id}: " . $e->getMessage());
+            }
 
             return response()->json([
                 'success'   => true,
@@ -360,6 +390,136 @@ class AgreementSignatureController extends Controller
                 'signed_at' => $memberSignatures[$index]['signed_at'],
             ]);
         });
+    }
+
+    /**
+     * Configura si el acuerdo se firma sobre los términos redactados o directamente sobre PDF(s) adjunto(s).
+     */
+    public function updateSignatureSource(Request $request, Team $team, Activity $activity)
+    {
+        if ($activity->team_id !== $team->id || $activity->type !== 'agreement') {
+            abort(404);
+        }
+
+        if (auth()->user()->cannot('update', $activity)) {
+            abort(403, 'No tienes permiso para modificar este acuerdo.');
+        }
+
+        $meta = $activity->metadata ?? [];
+        $hasMemberSig = collect($meta['member_signatures'] ?? [])->contains(fn($s) => !empty($s['signed_at']));
+        $hasGuestSig  = collect($meta['guests'] ?? [])->contains(fn($g) => !empty($g['signed_at']));
+
+        if ($hasMemberSig || $hasGuestSig) {
+            return back()->with('warning', 'El acuerdo ya tiene firmas registradas y no se puede cambiar el documento objeto de firma.');
+        }
+
+        $request->validate([
+            'signature_source'        => 'required|in:generated,attachments',
+            'source_attachment_ids'   => 'nullable|array',
+            'source_attachment_ids.*' => 'integer',
+        ]);
+
+        $source = $request->input('signature_source');
+
+        if ($source === 'attachments') {
+            $signableSvc = app(\App\Services\SignableAttachmentService::class);
+            $validModels = $signableSvc->resolveSelectedModels($activity, $request->input('source_attachment_ids', []));
+
+            if ($validModels->isEmpty()) {
+                return back()->with('warning', 'Debes seleccionar al menos un archivo adjunto (PDF, Google Drive u OnlyOffice) para firmar.');
+            }
+
+            $meta['signature_source'] = 'attachments';
+            $meta['source_attachment_ids'] = $validModels->pluck('id')->map(fn($v) => (int) $v)->values()->all();
+            $meta['source_attachments_info'] = $validModels->map(fn($att) => [
+                'id'        => (int) $att->id,
+                'file_name' => (string) ($att->file_name ?? 'documento.pdf'),
+                'origin'    => $signableSvc->detectOrigin($att),
+            ])->values()->all();
+        } else {
+            $meta['signature_source'] = 'generated';
+            $meta['source_attachment_ids'] = [];
+            unset($meta['source_attachments_info']);
+        }
+
+        $activity->updateQuietly(['metadata' => $meta]);
+
+        // Limpiar cualquier borrador de PDF base generado anteriormente para que se regenere con el nuevo origen
+        $oldDrafts = $activity->attachments()
+            ->where('mime_type', 'application/pdf')
+            ->where('file_name', 'like', 'Acuerdo_%')
+            ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
+            ->where('file_path', 'not like', '%/signed/%')
+            ->get();
+
+        foreach ($oldDrafts as $old) {
+            \Illuminate\Support\Facades\Storage::disk($old->disk)->delete($old->file_path);
+            $old->delete();
+        }
+
+        return back()->with('success', $source === 'attachments'
+            ? 'Configurado correctamente: se firmarán directamente los PDF(s) adjunto(s) seleccionados.'
+            : 'Configurado correctamente: se generará el PDF a partir de los Términos del Acuerdo.');
+    }
+
+    /**
+     * Descarga o visualiza el Recibo Oficial de Firma del Acuerdo (CSV + SHA-256).
+     */
+    public function downloadReceipt(Request $request, Team $team, Activity $activity)
+    {
+        if ($activity->team_id !== $team->id || $activity->type !== 'agreement') {
+            abort(404);
+        }
+
+        if (auth()->user()->cannot('view', $activity)) {
+            abort(403);
+        }
+
+        $pdfService = app(AgreementPdfService::class);
+        $receiptAttachment = $pdfService->generateReceiptDocument($activity, $team);
+
+        if (!$receiptAttachment || !\Illuminate\Support\Facades\Storage::disk($receiptAttachment->disk)->exists($receiptAttachment->file_path)) {
+            abort(404, 'No se pudo generar el recibo oficial de firma.');
+        }
+
+        $disposition = $request->query('download') ? 'attachment' : 'inline';
+
+        return \Illuminate\Support\Facades\Storage::disk($receiptAttachment->disk)->response(
+            $receiptAttachment->file_path,
+            $receiptAttachment->file_name,
+            [
+                'Content-Type'        => 'application/pdf',
+                'Content-Disposition' => "{$disposition}; filename=\"" . addslashes($receiptAttachment->file_name) . "\"",
+            ]
+        );
+    }
+
+    /**
+     * Calcula coordenadas óptimas para la firma visible AutoFirma cuando se firman PDF(s) adjunto(s).
+     */
+    protected function resolveSignatureCoordinates(Activity $activity, $attachment): ?array
+    {
+        $meta = $activity->metadata ?? [];
+        if (($meta['signature_source'] ?? 'generated') !== 'attachments' || !$attachment) {
+            return null;
+        }
+
+        $existingSignaturesCount = 0;
+        foreach ($meta['member_signatures'] ?? [] as $sig) {
+            if (!empty($sig['signed_at'])) {
+                $existingSignaturesCount++;
+            }
+        }
+        foreach ($meta['guests'] ?? [] as $guest) {
+            if (!empty($guest['signed_at'])) {
+                $existingSignaturesCount++;
+            }
+        }
+
+        $absolutePath = \Illuminate\Support\Facades\Storage::disk($attachment->disk)->path($attachment->file_path);
+
+        return app(\App\Services\SignableAttachmentService::class)
+            ->detectOptimalSignatureCoordinates($absolutePath, $existingSignaturesCount);
     }
 
     /**

@@ -85,7 +85,7 @@ class MicrositeController extends Controller
         $data = $request->validated();
         $data['team_id'] = $team->id;
         $data['user_id'] = auth()->id();
-        $data['is_published'] = $request->has('is_published');
+        $data['is_published'] = $request->boolean('is_published');
         
         // No purificamos el HTML ni el CSS porque rompería las clases de Tailwind y la estructura
         // Al ser usuarios autenticados y con permiso de equipo, confiamos en su input de código.
@@ -132,7 +132,7 @@ class MicrositeController extends Controller
         }
 
         $data = $request->validated();
-        $data['is_published'] = $request->has('is_published');
+        $data['is_published'] = $request->boolean('is_published');
 
         // No purificamos el HTML ni el CSS para mantener las clases de Tailwind y estructura.
 

@@ -131,11 +131,12 @@ class OnlyOfficeController extends Controller
             abort(403, 'No autorizado.');
         }
 
-        if (!Storage::disk('public')->exists($attachment->file_path)) {
+        $disk = $this->onlyOfficeService->resolveStorageDisk($attachment);
+        if (!Storage::disk($disk)->exists($attachment->file_path)) {
             abort(404, 'Archivo no encontrado en disco.');
         }
 
-        return Storage::disk('public')->download($attachment->file_path, $attachment->file_name);
+        return Storage::disk($disk)->download($attachment->file_path, $attachment->file_name);
     }
 
     public function callback(Request $request, TaskAttachment $attachment)
@@ -234,11 +235,12 @@ class OnlyOfficeController extends Controller
             abort(403, 'No autorizado.');
         }
 
-        if (!Storage::disk($attachment->disk ?? 'public')->exists($attachment->file_path)) {
+        $disk = $this->onlyOfficeService->resolveStorageDisk($attachment);
+        if (!Storage::disk($disk)->exists($attachment->file_path)) {
             abort(404, 'Archivo no encontrado en disco.');
         }
 
-        return Storage::disk($attachment->disk ?? 'public')->download($attachment->file_path, $attachment->file_name);
+        return Storage::disk($disk)->download($attachment->file_path, $attachment->file_name);
     }
 
     public function activityCallback(Request $request, ActivityAttachment $attachment)

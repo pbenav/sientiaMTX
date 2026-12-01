@@ -197,22 +197,30 @@
                 return;
             }
 
-            // Calculamos la posición en formato grid (2 columnas) en la nueva página
-            const rowIndex = Math.floor(EXISTING_SIGNATURES / 2);
-            const colIndex = EXISTING_SIGNATURES % 2;
-
-            // Coordenadas X: Columna izquierda y Columna derecha ajustadas a los márgenes del PDF
-            const startX = colIndex === 0 ? 65 : 305;
-            const endX = startX + 225;
-
-            // Coordenadas Y: Empezamos más abajo para no solapar el título del cajetín
-            const yEnd = 645 - (rowIndex * 105);
-            const yStart = yEnd - 75;
-
             @php
                 $signaturePage = $activity->metadata['signature_page'] ?? -1;
+                $customCoords = $sigCoords ?? null;
             @endphp
-            const signaturePage = {{ $signaturePage }};
+
+            // Coordenadas de firma visible PAdES:
+            // - Si se firma PDF adjunto: rejilla segura en el margen inferior de la última página (-1)
+            // - Si es PDF generado desde Términos: rejilla estándar de la página de firmas
+            let startX, endX, yStart, yEnd, signaturePage;
+            @if($customCoords)
+                startX = {{ (int) $customCoords['startX'] }};
+                endX   = {{ (int) $customCoords['endX'] }};
+                yStart = {{ (int) $customCoords['yStart'] }};
+                yEnd   = {{ (int) $customCoords['yEnd'] }};
+                signaturePage = {{ (int) $customCoords['page'] }};
+            @else
+                const rowIndex = Math.floor(EXISTING_SIGNATURES / 2);
+                const colIndex = EXISTING_SIGNATURES % 2;
+                startX = colIndex === 0 ? 65 : 305;
+                endX = startX + 225;
+                yEnd = 645 - (rowIndex * 105);
+                yStart = yEnd - 75;
+                signaturePage = {{ $signaturePage }};
+            @endif
 
             const extraParams = "signatureFormat=PADES-BES\n" +
                                 "signaturePage=" + signaturePage + "\n" +

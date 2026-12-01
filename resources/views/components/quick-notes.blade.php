@@ -4,7 +4,7 @@
      @pointerup.window="stopAllDragging()"
      @keydown.escape.window="hideAll()"
      @quicknote-create.window="createNote()"
-     @quicknote-toggle-all.window="toggleAll()"
+     @quicknote-toggle-all.window="toggleAll(typeof $event.detail?.hide === 'boolean' ? $event.detail.hide : null)"
      @quicknote-refresh.window="refreshNotes()"
      class="fixed inset-0 pointer-events-none z-[9999] print-hide quick-notes-container"
      style="touch-action: none;"
@@ -64,7 +64,7 @@
                 </div>
 
                 <!-- Content Area -->
-                <div x-show="!note.is_minimized" class="flex-1 min-h-0 flex flex-col p-4 overflow-hidden">
+                <div x-show="!note.is_minimized" data-no-fullscreen class="flex-1 min-h-0 flex flex-col p-4 overflow-hidden">
                     <div class="flex-1 min-h-0 flex flex-col overflow-hidden relative">
                         <textarea 
                             x-show="!note.is_preview"
@@ -79,15 +79,15 @@
                         
                         <div 
                             x-show="note.is_preview"
-                            @click="note.is_preview = false; $nextTick(() => { $refs.textarea.focus(); })"
-                            class="flex-1 h-full min-h-0 w-full prose prose-sm max-w-none text-black/80 font-medium leading-relaxed overflow-y-auto select-text prose-p:my-1 prose-headings:my-2 prose-li:my-0 prose-ul:my-1 cursor-text"
+                            @click="note.is_preview = false; $nextTick(() => { ($refs.textarea || $el.parentElement.querySelector('textarea'))?.focus(); })"
+                            class="flex-1 h-full min-h-0 w-full prose prose-sm max-w-none text-black/80 font-medium leading-relaxed overflow-y-auto select-text prose-p:my-1 prose-headings:my-2 prose-li:my-0 prose-ul:my-1 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 cursor-text"
                             x-html="renderMarkdown(note.content || '*{{ __('Write something here...') }}*')"
                         ></div>
                     </div>
 
                     <!-- Attachments Strip -->
                     <template x-if="note.attachments && note.attachments.length > 0">
-                        <div class="mt-3 flex flex-wrap gap-2 pt-3 border-t border-black/5">
+                        <div class="shrink-0 mt-3 flex flex-wrap gap-2 pt-3 border-t border-black/5 max-h-36 overflow-y-auto">
                             <template x-for="att in note.attachments" :key="att.id || att.path">
                                 <div class="group relative">
                                     <template x-if="att.type.startsWith('image/')">
@@ -130,7 +130,7 @@
                     </template>
 
                     <!-- Bottom Actions -->
-                    <div class="mt-3 flex items-center justify-between gap-2 pr-6">
+                    <div class="shrink-0 mt-3 flex items-center justify-between gap-2 pr-6">
                         <div class="flex items-center gap-1">
                             <template x-for="c in ['#fef3c7', '#dcfce7', '#dbeafe', '#f3e8ff', '#fee2e2']">
                                 <button 
@@ -188,6 +188,7 @@
         @mousedown.stop
         @pointerdown="startButtonDrag($event)"
         @click="if(!wasButtonDragged) toggleAll()"
+        :title="notes.some(n => !n.is_hidden) ? '{{ __('Hide all notes') }}' : '{{ __('View all notes') }}'"
         class="fixed pointer-events-auto p-4 bg-amber-400 text-amber-900 rounded-full shadow-2xl hover:scale-110 transition-transform active:scale-95 flex items-center gap-2 font-black uppercase tracking-widest text-[10px] z-[9999] select-none border-4 border-white/40 backdrop-blur-sm"
         :style="`right: ${buttonPos.right}px; bottom: ${buttonPos.bottom}px; touch-action: none;`"
     >
@@ -234,6 +235,7 @@
             
             this.$watch('notes', (val) => {
                 const anyVisible = val.some(n => !n.is_hidden);
+                window.__quickNotesAnyVisible = anyVisible;
                 window.dispatchEvent(new CustomEvent('quicknote-state-changed', { detail: { anyVisible } }));
             });
         },
@@ -319,6 +321,9 @@
                     n.is_hidden = !!n.is_hidden;
                     return n;
                 });
+                const anyVisible = this.notes.some(n => !n.is_hidden);
+                window.__quickNotesAnyVisible = anyVisible;
+                window.dispatchEvent(new CustomEvent('quicknote-state-changed', { detail: { anyVisible } }));
             } catch (e) {
                 console.error('Error fetching notes:', e);
             }
@@ -347,9 +352,12 @@
                 });
                 const newNote = await response.json();
                 newNote.attachments = this.processAttachments(newNote.attachments);
+                newNote.is_hidden = false;
                 newNote.is_preview = false; // Start new notes in edit mode
                 this.notes.push(newNote);
                 this.focusNote(newNote.id);
+                window.__quickNotesAnyVisible = true;
+                window.dispatchEvent(new CustomEvent('quicknote-state-changed', { detail: { anyVisible: true } }));
             } catch (e) {
                 console.error('Error creating note:', e);
             }
@@ -402,11 +410,14 @@
         },
 
         hideNote(note) {
-            note.is_hidden = true;
-            this.updateNote(note);
+            const target = this.notes.find(n => n.id === note.id) || note;
+            target.is_hidden = true;
+            this.updateNote(target);
             this.notes = [...this.notes]; // Force reactivity
+            const anyVisible = this.notes.some(n => !n.is_hidden);
+            window.__quickNotesAnyVisible = anyVisible;
             window.dispatchEvent(new CustomEvent('quicknote-state-changed', { 
-                detail: { anyVisible: this.notes.some(n => !n.is_hidden) } 
+                detail: { anyVisible } 
             }));
         },
 
@@ -415,13 +426,18 @@
         },
 
         toggleAll(forceState = null) {
-            const hasAnyHidden = this.notes.some(n => n.is_hidden);
-            const newState = typeof forceState === 'boolean' ? forceState : !hasAnyHidden;
+            if (!this.notes || this.notes.length === 0) return;
+
+            const hasAnyVisible = this.notes.some(n => !n.is_hidden);
+            // El estado del botón manda: si está activado (hide === true o hay notas visibles),
+            // TODAS pasan a ocultas (true). Si está desactivado (hide === false o todas ocultas),
+            // TODAS pasan a visibles (false).
+            const newState = typeof forceState === 'boolean' ? forceState : hasAnyVisible;
             
-            this.notes = this.notes.map(n => {
+            this.notes.forEach(n => {
                 n.is_hidden = newState;
-                return n;
             });
+            this.notes = [...this.notes];
 
             // Si las estamos mostrando, forzamos que aparezcan dentro de la pantalla
             if (!newState) {
@@ -429,6 +445,7 @@
             }
             
             // Dispatch event for other components (like AI Assistant)
+            window.__quickNotesAnyVisible = !newState;
             window.dispatchEvent(new CustomEvent('quicknote-state-changed', { detail: { anyVisible: !newState } }));
             
             // Persist to server

@@ -221,6 +221,21 @@
                             @endif
                         </div>
                     @endif
+                    @if(($documentSource ?? 'generated') === 'attachments' && !empty($sourceAttachmentsInfo))
+                        <div class="evidence-row">
+                            <strong>Modalidad de Firma:</strong> Firma directa sobre PDF(s) adjunto(s) ({{ count($sourceAttachmentsInfo) }} {{ count($sourceAttachmentsInfo) === 1 ? 'archivo' : 'archivos' }})
+                        </div>
+                        <div style="margin: 3px 0 4px 10px; font-size: 8px; color: #334155;">
+                            @foreach($sourceAttachmentsInfo as $srcIdx => $srcInfo)
+                                <div style="margin-bottom: 2px;">
+                                    {{ $srcIdx + 1 }}. <strong>{{ $srcInfo['file_name'] ?? 'Documento.pdf' }}</strong>
+                                    @if(!empty($srcInfo['sha256']))
+                                        <span style="color: #64748b; font-family: 'DejaVu Sans Mono', monospace; font-size: 6.5px;">[SHA-256 origen: {{ substr($srcInfo['sha256'], 0, 16) }}...]</span>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
                     <div class="evidence-row" style="margin-top: 4px;">
                         <strong>Huella Criptográfica SHA-256 del Documento Firmado:</strong>
                         <div class="evidence-hash">

@@ -62,6 +62,20 @@ class CircuitPdfService
         $team = $execution->team;
         $circuitable = $execution->circuitable;
 
+        // 0. Garantizar CSV único desde el inicio (necesario tanto para modo texto como para PDF adjunto)
+        $csv = $execution->metadata['csv'] ?? null;
+        if (!$csv) {
+            $meta = $execution->metadata ?? [];
+            $csv = 'CSV-TRM-' . strtoupper(Str::random(4)) . '-' . sprintf('%06d', $execution->id) . '-' . strtoupper(Str::random(4));
+            $meta['csv'] = $csv;
+            $execution->updateQuietly(['metadata' => $meta]);
+        }
+
+        // 0b. MODO PDF(s) ADJUNTO(s): No generar documento desde texto; usar directamente el/los PDF(s) seleccionado(s)
+        if (($execution->metadata['document_source'] ?? 'generated') === 'attachments') {
+            return $this->prepareAttachedDocument($execution, $signingUser);
+        }
+
         // 1. Preparar texto principal del documento en HTML seguro
         $rawContent = '';
         if ($circuitable instanceof Activity) {
@@ -235,14 +249,16 @@ class CircuitPdfService
 
         try {
             $pdf = Pdf::loadView('pdf.circuit-receipt', [
-                'execution'     => $execution,
-                'team'          => $team,
-                'circuitable'   => $circuitable,
-                'steps'         => $steps,
-                'csv'           => $csv,
-                'signedDocHash' => $signedDocHash,
-                'signedDocName' => $signedDocName,
-                'signedDocSize' => $signedDocSize,
+                'execution'             => $execution,
+                'team'                  => $team,
+                'circuitable'           => $circuitable,
+                'steps'                 => $steps,
+                'csv'                   => $csv,
+                'signedDocHash'         => $signedDocHash,
+                'signedDocName'         => $signedDocName,
+                'signedDocSize'         => $signedDocSize,
+                'documentSource'        => $execution->metadata['document_source'] ?? 'generated',
+                'sourceAttachmentsInfo' => $execution->metadata['source_attachments_info'] ?? [],
             ]);
 
             $pdf->setPaper('A4', 'portrait');
@@ -280,11 +296,101 @@ class CircuitPdfService
     }
 
     /**
+     * Prepara el documento PDF a partir de uno o varios adjuntos seleccionados
+     * (PDF local, Google Drive u OnlyOffice) sin generar ningún documento a partir del texto.
+     * Si el documento ya fue preparado o firmado previamente, lo reutiliza para preservar las firmas PAdES.
+     */
+    protected function prepareAttachedDocument(
+        CircuitExecution $execution,
+        ?\App\Models\User $actingUser = null
+    ): string {
+        // Si ya existe un archivo preparado/firmado en disco, NO sobrescribirlo (protege la cadena de firmas PAdES)
+        if (!empty($execution->signed_document_path) && Storage::disk('local')->exists($execution->signed_document_path)) {
+            return $execution->signed_document_path;
+        }
+
+        $circuitable = $execution->circuitable;
+        $attachmentIds = $execution->metadata['source_attachment_ids'] ?? [];
+        $signableSvc = app(\App\Services\SignableAttachmentService::class);
+
+        $selectedModels = $circuitable ? $signableSvc->resolveSelectedModels($circuitable, $attachmentIds) : collect();
+        $built = $selectedModels->isNotEmpty()
+            ? $signableSvc->buildPdfFromAttachments($selectedModels, $actingUser ?? $execution->initiator, $execution->team_id)
+            : null;
+
+        if (!$built || empty($built['content'])) {
+            throw new \RuntimeException('No se pudo obtener o convertir a PDF el/los archivo(s) adjunto(s) seleccionado(s) para firmar.');
+        }
+
+        $directory = "circuits/{$execution->id}";
+        if (!Storage::disk('local')->exists($directory)) {
+            Storage::disk('local')->makeDirectory($directory);
+        }
+
+        $slugTitle = Str::slug($execution->title);
+        $fileName = count($built['sources']) === 1
+            ? "Documento_{$execution->id}_" . Str::slug(pathinfo($built['sources'][0]['file_name'], PATHINFO_FILENAME)) . '.pdf'
+            : "Documento_{$execution->id}_{$slugTitle}_adjuntos.pdf";
+        $filePath = "{$directory}/{$fileName}";
+
+        Storage::disk('local')->put($filePath, $built['content']);
+
+        $meta = $execution->metadata ?? [];
+        $meta['source_attachments_info'] = $built['sources'];
+        $execution->updateQuietly([
+            'signed_document_path' => $filePath,
+            'metadata'             => $meta,
+        ]);
+
+        $this->syncAttachment($execution, $filePath, $fileName, 'Documento (Circuito #' . $execution->id . ')');
+
+        return $filePath;
+    }
+
+    /**
+     * Estampa el sello CSV/QR directamente en el PDF adjunto cuando se firma con Conformidad Acreditada (CSV).
+     */
+    public function stampCsvOnAttachedDocument(CircuitExecution $execution, \App\Models\User $signer): ?string
+    {
+        $path = $execution->signed_document_path;
+        if (!$path || !Storage::disk('local')->exists($path)) {
+            $path = $this->prepareAttachedDocument($execution, $signer);
+        }
+
+        $csv = $execution->metadata['csv'] ?? ('CSV-TRM-' . sprintf('%06d', $execution->id));
+        $verifyUrl = route('public.circuits.verify', $csv);
+
+        $pdfContent = Storage::disk('local')->get($path);
+        $stampingService = app(\App\Services\PdfStampingService::class);
+        $stampedBinary = $stampingService->stampPdf($pdfContent, $signer->name, $csv, $verifyUrl);
+
+        $directory = "circuits/{$execution->id}/firmas";
+        if (!Storage::disk('local')->exists($directory)) {
+            Storage::disk('local')->makeDirectory($directory);
+        }
+
+        $stampedFileName = 'Documento_' . $execution->id . '_sellado_' . now()->format('Ymd_His') . '.pdf';
+        $stampedPath = "{$directory}/{$stampedFileName}";
+        Storage::disk('local')->put($stampedPath, $stampedBinary);
+
+        $execution->updateQuietly(['signed_document_path' => $stampedPath]);
+        $this->syncAttachment($execution, $stampedPath, $stampedFileName, 'Documento (Circuito #' . $execution->id . ')');
+
+        return $stampedPath;
+    }
+
+    /**
      * Detecta las coordenadas exactas (en puntos PDF) del espacio reservado para la firma
      * en el cajetín oficial al pie de página para AutoFirma.
      */
-    public function detectSignatureCoordinates(string $relativePdfPath, int $stepIndex = 0): array
+    public function detectSignatureCoordinates(string $relativePdfPath, int $stepIndex = 0, ?CircuitExecution $execution = null): array
     {
+        if ($execution && ($execution->metadata['document_source'] ?? 'generated') === 'attachments') {
+            $absolutePath = Storage::disk('local')->path($relativePdfPath);
+            return app(\App\Services\SignableAttachmentService::class)
+                ->detectOptimalSignatureCoordinates($absolutePath, $stepIndex);
+        }
+
         // En el nuevo diseño institucional de cajetín al pie de página,
         // la columna central de firmas está en una posición fija y estandarizada:
         // Ancho: de X=215pt a X=490pt (275pt de ancho)

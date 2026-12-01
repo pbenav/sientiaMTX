@@ -23,10 +23,35 @@ class PdfStampingService
     {
         // Crear un archivo temporal para el PDF original porque FPDI necesita un archivo físico o un stream.
         $tempFile = tempnam(sys_get_temp_dir(), 'fpdi_');
+        $normalizedFile = null;
         file_put_contents($tempFile, $pdfContent);
 
         $pdf = new Fpdi();
-        $pageCount = $pdf->setSourceFile($tempFile);
+        try {
+            $pageCount = $pdf->setSourceFile($tempFile);
+        } catch (\Throwable $e) {
+            // Algunos PDFs subidos (v1.5+/object streams) requieren normalización a PDF 1.4 para FPDI
+            $gs = trim((string) shell_exec('which gs 2>/dev/null'));
+            if ($gs !== '') {
+                $normalizedFile = tempnam(sys_get_temp_dir(), 'fpdi_norm_') . '.pdf';
+                shell_exec(sprintf(
+                    '%s -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=/prepress -dNOPAUSE -dQUIET -dBATCH -sOutputFile=%s %s 2>&1',
+                    escapeshellarg($gs),
+                    escapeshellarg($normalizedFile),
+                    escapeshellarg($tempFile)
+                ));
+                if (file_exists($normalizedFile) && filesize($normalizedFile) > 0) {
+                    $pdf = new Fpdi();
+                    $pageCount = $pdf->setSourceFile($normalizedFile);
+                } else {
+                    @unlink($tempFile);
+                    throw $e;
+                }
+            } else {
+                @unlink($tempFile);
+                throw $e;
+            }
+        }
 
         // Generar el código QR y guardarlo temporalmente
         // QrCode devuelve un string con el contenido PNG
@@ -135,6 +160,9 @@ class PdfStampingService
 
         // Limpiar archivos temporales
         @unlink($tempFile);
+        if ($normalizedFile) {
+            @unlink($normalizedFile);
+        }
         @unlink($qrFile);
 
         return $pdf->Output('S'); // Retorna el contenido binario del PDF

@@ -100,6 +100,13 @@
                                     Expediente: {{ $circuit->circuitable->code }} — {{ $circuit->circuitable->title }}
                                 </a>
                             @endif
+                            @if(($circuit->metadata['document_source'] ?? 'generated') === 'attachments')
+                                @php $srcList = $circuit->metadata['source_attachments_info'] ?? []; @endphp
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40"
+                                      title="{{ collect($srcList)->pluck('file_name')->implode(', ') }}">
+                                    PDF Adjunto ({{ max(1, count($srcList)) }})
+                                </span>
+                            @endif
                         </div>
                     @endif
                 </div>

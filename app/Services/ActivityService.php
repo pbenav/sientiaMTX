@@ -182,16 +182,84 @@ class ActivityService
             // Recargamos el modelo para tener los datos más recientes de la BD
             // (ej. capítulos agregados vía modal antes de guardar)
             $activity->refresh();
+            $previousMeta = $activity->metadata ?? [];
             $newMetadata = $this->buildMetadata($activity->type, $data, true);
+            $shouldResetAgreementDrafts = false;
+
             if (!empty($newMetadata) || !empty($data['metadata'])) {
-                $updateData['metadata'] = array_merge(
-                    $activity->metadata ?? [],
+                $mergedMeta = array_merge(
+                    $previousMeta,
                     $data['metadata'] ?? [],
                     $newMetadata
                 );
+
+                // Normalizar y proteger configuración de documento objeto de firma en acuerdos
+                if ($activity->type === 'agreement' && isset($data['metadata']['signature_source'])) {
+                    $hasMemberSig = collect($previousMeta['member_signatures'] ?? [])->contains(fn($s) => !empty($s['signed_at']));
+                    $hasGuestSig  = collect($previousMeta['guests'] ?? [])->contains(fn($g) => !empty($g['signed_at']));
+
+                    if ($hasMemberSig || $hasGuestSig) {
+                        // Proteger si ya existen firmas
+                        $mergedMeta['signature_source'] = $previousMeta['signature_source'] ?? 'generated';
+                        $mergedMeta['source_attachment_ids'] = $previousMeta['source_attachment_ids'] ?? [];
+                        if (isset($previousMeta['source_attachments_info'])) {
+                            $mergedMeta['source_attachments_info'] = $previousMeta['source_attachments_info'];
+                        } else {
+                            unset($mergedMeta['source_attachments_info']);
+                        }
+                    } else {
+                        $source = $data['metadata']['signature_source'] === 'attachments' ? 'attachments' : 'generated';
+                        if ($source === 'attachments') {
+                            $signableSvc = app(\App\Services\SignableAttachmentService::class);
+                            $rawIds = $data['metadata']['source_attachment_ids'] ?? [];
+                            $validModels = $signableSvc->resolveSelectedModels($activity, is_array($rawIds) ? $rawIds : []);
+
+                            if ($validModels->isNotEmpty()) {
+                                $mergedMeta['signature_source'] = 'attachments';
+                                $mergedMeta['source_attachment_ids'] = $validModels->pluck('id')->map(fn($v) => (int) $v)->values()->all();
+                                $mergedMeta['source_attachments_info'] = $validModels->map(fn($att) => [
+                                    'id'        => (int) $att->id,
+                                    'file_name' => (string) ($att->file_name ?? 'documento.pdf'),
+                                    'origin'    => $signableSvc->detectOrigin($att),
+                                ])->values()->all();
+                            } else {
+                                $mergedMeta['signature_source'] = 'generated';
+                                $mergedMeta['source_attachment_ids'] = [];
+                                unset($mergedMeta['source_attachments_info']);
+                            }
+                        } else {
+                            $mergedMeta['signature_source'] = 'generated';
+                            $mergedMeta['source_attachment_ids'] = [];
+                            unset($mergedMeta['source_attachments_info']);
+                        }
+
+                        $prevSource = $previousMeta['signature_source'] ?? 'generated';
+                        $prevIds = array_map('intval', $previousMeta['source_attachment_ids'] ?? []);
+                        $newIds = array_map('intval', $mergedMeta['source_attachment_ids'] ?? []);
+                        if ($prevSource !== $mergedMeta['signature_source'] || $prevIds !== $newIds) {
+                            $shouldResetAgreementDrafts = true;
+                        }
+                    }
+                }
+
+                $updateData['metadata'] = $mergedMeta;
             }
 
             $activity->update($updateData);
+
+            if ($shouldResetAgreementDrafts) {
+                $oldDrafts = $activity->attachments()
+                    ->where('mime_type', 'application/pdf')
+                    ->where('file_name', 'like', 'Acuerdo_%')
+                    ->where('file_name', 'not like', 'Recibo_Firma_Acuerdo_%')
+                    ->where('file_path', 'not like', '%/signed/%')
+                    ->get();
+
+                foreach ($oldDrafts as $old) {
+                    \Illuminate\Support\Facades\Storage::disk($old->disk)->delete($old->file_path);
+                    $old->delete();
+                }
+            }
 
             $assignmentMode = $data['assignment_mode'] ?? data_get($activity->metadata, 'assignment_mode');
             if ($activity->type === 'task' && $assignmentMode !== null) {

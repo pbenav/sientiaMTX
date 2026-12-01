@@ -14,12 +14,15 @@
     if ($team->creator && !$teamMembers->contains('id', $team->creator->id)) {
         $teamMembers->prepend($team->creator);
     }
+    $signableAttachments = app(\App\Services\SignableAttachmentService::class)->listSignableAttachments($circuitable);
 @endphp
 
 <div x-data="{
     openStartModal: false,
     mode: '{{ $availableTemplates->isNotEmpty() ? 'template' : 'adhoc' }}',
     selectedTemplateId: '{{ $availableTemplates->first()?->id ?? '' }}',
+    documentSource: 'generated',
+    selectedAttachmentIds: {{ $signableAttachments->count() === 1 ? '[' . $signableAttachments->first()['id'] . ']' : '[]' }},
     title: '{{ addslashes($circuitable->title) }}',
     notes: '',
     saveAsTemplate: false,
@@ -368,6 +371,84 @@
                         placeholder="Ej. Aprobación y Justificación: {{ $circuitable->title }}">
                 </div>
 
+                {{-- Selector de Documento Objeto de Firma --}}
+                <div class="p-4 rounded-2xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200/80 dark:border-gray-700/80 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block text-xs font-black uppercase tracking-wider text-gray-700 dark:text-gray-300">
+                            Documento objeto de firma
+                        </label>
+                        @if($signableAttachments->isNotEmpty())
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">
+                                {{ $signableAttachments->count() }} {{ $signableAttachments->count() === 1 ? 'adjunto firmable' : 'adjuntos firmables' }}
+                            </span>
+                        @endif
+                    </div>
+
+                    <input type="hidden" name="document_source" :value="documentSource">
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button"
+                                @click="documentSource = 'generated'"
+                                :class="documentSource === 'generated' ? 'border-violet-500 bg-violet-50/80 dark:bg-violet-950/30 text-violet-800 dark:text-violet-200 ring-1 ring-violet-500' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:border-gray-300'"
+                                class="p-3 rounded-xl border text-left transition-all flex items-start gap-2.5">
+                            <svg class="w-4 h-4 text-violet-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <div>
+                                <div class="text-xs font-bold leading-tight">Texto de la actividad</div>
+                                <div class="text-[10px] opacity-75 mt-0.5 leading-snug">Genera un PDF oficial con el texto y contenido redactado.</div>
+                            </div>
+                        </button>
+
+                        <button type="button"
+                                @click="documentSource = 'attachments'"
+                                :class="documentSource === 'attachments' ? 'border-violet-500 bg-violet-50/80 dark:bg-violet-950/30 text-violet-800 dark:text-violet-200 ring-1 ring-violet-500' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:border-gray-300'"
+                                class="p-3 rounded-xl border text-left transition-all flex items-start gap-2.5">
+                            <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                            <div>
+                                <div class="text-xs font-bold leading-tight">PDF(s) adjunto(s)</div>
+                                <div class="text-[10px] opacity-75 mt-0.5 leading-snug">Firma directamente uno o varios archivos (Local, Drive u OnlyOffice).</div>
+                            </div>
+                        </button>
+                    </div>
+
+                    {{-- Selector multi-archivo cuando documentSource === 'attachments' --}}
+                    <div x-show="documentSource === 'attachments'" x-cloak class="space-y-2 pt-1">
+                        @if($signableAttachments->isEmpty())
+                            <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 text-xs text-amber-800 dark:text-amber-300">
+                                No hay archivos PDF, de Google Drive ni de OnlyOffice adjuntos todavía. Sube primero el archivo en la pestaña de adjuntos y vuelve a iniciar la tramitación.
+                            </div>
+                        @else
+                            <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                                Selecciona el archivo (o archivos) que se firmarán digitalmente. Si eliges varios, se unirán en un único PDF manteniendo su orden.
+                            </p>
+                            <div class="max-h-44 overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
+                                @foreach($signableAttachments as $att)
+                                    <label class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 hover:border-violet-400 cursor-pointer transition-colors">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <input type="checkbox"
+                                                   name="source_attachment_ids[]"
+                                                   value="{{ $att['id'] }}"
+                                                   x-model.number="selectedAttachmentIds"
+                                                   class="rounded border-gray-300 dark:border-gray-600 text-violet-600 focus:ring-violet-500 w-4 h-4 shrink-0">
+                                            <div class="min-w-0">
+                                                <div class="text-xs font-bold text-gray-800 dark:text-gray-200 truncate" title="{{ $att['file_name'] }}">
+                                                    {{ $att['file_name'] }}
+                                                </div>
+                                                <div class="text-[10px] text-gray-400">
+                                                    {{ $att['size_human'] }} · {{ $att['created_at'] }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <span class="shrink-0 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md
+                                            {{ $att['origin'] === 'google_drive' ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : ($att['origin'] === 'onlyoffice' ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300') }}">
+                                            {{ $att['origin_label'] }}
+                                        </span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
                 {{-- Observaciones Iniciales --}}
                 <div>
                     <label class="block text-xs font-black uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1.5">
@@ -382,7 +463,9 @@
                     <button @click="openStartModal = false" type="button" class="text-xs font-bold text-gray-500 dark:text-gray-400 hover:text-gray-700 px-4 py-2">
                         Cancelar
                     </button>
-                    <button type="submit" class="text-xs font-black uppercase tracking-wider bg-violet-600 hover:bg-violet-700 text-white px-5 py-2.5 rounded-xl shadow-md transition-all active:scale-95 flex items-center gap-1.5">
+                    <button type="submit"
+                        :disabled="documentSource === 'attachments' && selectedAttachmentIds.length === 0"
+                        class="text-xs font-black uppercase tracking-wider bg-violet-600 hover:bg-violet-700 disabled:bg-violet-300 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-xl shadow-md transition-all active:scale-95 flex items-center gap-1.5">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                         <span>Lanzar Tramitación</span>
                     </button>

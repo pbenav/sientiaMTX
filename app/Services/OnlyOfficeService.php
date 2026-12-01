@@ -17,10 +17,11 @@ class OnlyOfficeService
         
         if (!$docType) {
             // Fallback for missing extension in DB if we know the mime type
-            $mime = $attachment->mime_type ?? $attachment->file_type ?? '';
+            $mime = strtolower((string) ($attachment->mime_type ?? $attachment->file_type ?? ''));
             if (str_contains($mime, 'wordprocessingml')) { $ext = 'docx'; $docType = 'word'; }
             elseif (str_contains($mime, 'spreadsheetml')) { $ext = 'xlsx'; $docType = 'cell'; }
             elseif (str_contains($mime, 'presentationml')) { $ext = 'pptx'; $docType = 'slide'; }
+            elseif (str_contains($mime, 'pdf')) { $ext = 'pdf'; $docType = 'pdf'; }
             else {
                 abort(422, "El archivo '{$attachment->file_name}' no tiene una extensión válida ni un tipo MIME compatible con OnlyOffice.");
             }
@@ -30,16 +31,25 @@ class OnlyOfficeService
 
         $key = md5($attachment->id . '_' . $attachment->updated_at->timestamp);
 
+        $permissions = [
+            'edit'     => $mode === 'edit',
+            'download' => true,
+            'print'    => true,
+        ];
+
+        // En OnlyOffice Docs 8.0+ los PDFs soportan edición, rellenado de formularios y anotaciones
+        if ($docType === 'pdf') {
+            $permissions['fillForms'] = $mode === 'edit';
+            $permissions['comment']   = $mode === 'edit';
+        }
+
         $config = [
             'document' => [
-                'fileType' => strtolower($ext),
-                'key' => $key,
-                'title' => $title,
-                'url' => $downloadUrl,
-                'permissions' => [
-                    'edit' => $mode === 'edit',
-                    'download' => true,
-                ],
+                'fileType'    => strtolower($ext),
+                'key'         => $key,
+                'title'       => $title,
+                'url'         => $downloadUrl,
+                'permissions' => $permissions,
             ],
             'documentType' => $docType,
             'editorConfig' => [
@@ -110,7 +120,16 @@ class OnlyOfficeService
                     throw new \Exception("Could not retrieve file from {$downloadUri}");
                 }
 
-                Storage::disk('public')->put($attachment->file_path, $newFileContent);
+                $disk = $this->resolveStorageDisk($attachment);
+                Storage::disk($disk)->put($attachment->file_path, $newFileContent);
+
+                // Si existe una copia pública en caché para micrositios, actualizarla también
+                if (method_exists($attachment, 'getPublicCopyPath')) {
+                    $publicCopyPath = $attachment->getPublicCopyPath();
+                    if (Storage::disk('public')->exists($publicCopyPath)) {
+                        Storage::disk('public')->put($publicCopyPath, $newFileContent);
+                    }
+                }
                 
                 $attachment->update([
                     'file_size' => strlen($newFileContent),
@@ -184,16 +203,85 @@ class OnlyOfficeService
 
     public function getDocumentType($ext): ?string
     {
-        $word = ['doc', 'docx', 'rtf', 'odt', 'txt'];
-        $cell = ['xls', 'xlsx', 'ods', 'csv'];
-        $slide = ['ppt', 'pptx', 'odp'];
+        $map = config('onlyoffice.extensions', []);
+        $word  = $map['word']  ?? ['doc', 'docx', 'rtf', 'odt', 'txt'];
+        $cell  = $map['cell']  ?? ['xls', 'xlsx', 'ods', 'csv'];
+        $slide = $map['slide'] ?? ['ppt', 'pptx', 'odp'];
+        $pdf   = $map['pdf']   ?? ['pdf'];
 
-        $e = strtolower($ext);
+        $e = strtolower((string) $ext);
 
-        if (in_array($e, $word)) return 'word';
-        if (in_array($e, $cell)) return 'cell';
-        if (in_array($e, $slide)) return 'slide';
+        if (in_array($e, $word, true))  return 'word';
+        if (in_array($e, $cell, true))  return 'cell';
+        if (in_array($e, $slide, true)) return 'slide';
+        if (in_array($e, $pdf, true))   return 'pdf';
 
         return null;
+    }
+
+    /**
+     * Resuelve el disco de almacenamiento real donde reside el adjunto.
+     * Soporta tanto archivos guardados en 'local' (ej. PDFs subidos a actividades)
+     * como en 'public' (documentos creados desde OnlyOffice o tareas).
+     */
+    public function resolveStorageDisk($attachment): string
+    {
+        $disk = $attachment->disk ?? 'public';
+
+        if (!empty($attachment->file_path) && !Storage::disk($disk)->exists($attachment->file_path)) {
+            $altDisk = $disk === 'public' ? 'local' : 'public';
+            if (Storage::disk($altDisk)->exists($attachment->file_path)) {
+                return $altDisk;
+            }
+        }
+
+        return $disk;
+    }
+
+    /**
+     * Determina si un PDF adjunto corresponde a un documento firmado digitalmente,
+     * un documento en circuito o un recibo oficial CSV, para impedir su edición
+     * en OnlyOffice y preservar así la integridad de firmas PAdES y huellas SHA-256.
+     */
+    public static function isImmutableSignedPdf($attachment): bool
+    {
+        $fileName = (string) ($attachment->file_name ?? '');
+        $filePath = (string) ($attachment->file_path ?? '');
+        $label    = (string) ($attachment->label ?? '');
+
+        $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        if ($ext !== 'pdf' && ($attachment->mime_type ?? '') !== 'application/pdf') {
+            return false;
+        }
+
+        // Rutas de documentos firmados o gestionados por circuitos
+        if (
+            str_contains($filePath, '/signed/')
+            || str_contains($filePath, '/firmas/')
+            || str_starts_with($filePath, 'circuits/')
+        ) {
+            return true;
+        }
+
+        // Recibos oficiales y documentos generados por el sistema de firmas
+        if (
+            str_starts_with($fileName, 'Recibo_Tramitacion_')
+            || str_starts_with($fileName, 'Recibo_Firma_Acuerdo_')
+            || preg_match('/^(?:\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-)?Acuerdo_\d{8}_\d{4}_/', $fileName)
+            || preg_match('/^Documento_\d+_/', $fileName)
+        ) {
+            return true;
+        }
+
+        // Etiquetas de sistema
+        if (
+            str_starts_with($label, 'Recibo Oficial')
+            || str_starts_with($label, 'Documento (Circuito #')
+            || str_starts_with($label, 'Documento a Firmar (Acuerdo #')
+        ) {
+            return true;
+        }
+
+        return false;
     }
 }
