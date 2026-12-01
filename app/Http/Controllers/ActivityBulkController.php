@@ -159,44 +159,103 @@ class ActivityBulkController extends Controller
                 continue;
             }
 
-            DB::transaction(function () use ($task, $targetTask) {
+            DB::transaction(function () use ($team, $task, $targetTask) {
+                $snapshot = [
+                    'children_ids'                => [],
+                    'time_log_ids'                => [],
+                    'attachment_ids'              => [],
+                    'note_ids'                    => [],
+                    'kudo_ids'                    => [],
+                    'history_ids'                 => [],
+                    'tag_ids'                     => [],
+                    'assignment_ids'              => [],
+                    'added_link_urls'             => [],
+                    'appended_description_block'  => null,
+                    'appended_observations_block' => null,
+                ];
+
                 // 1. Combine content additively
                 $cleanSourceDesc = trim(strip_tags($task->description ?? ''));
                 $cleanTargetDesc = trim(strip_tags($targetTask->description ?? ''));
                 if ($cleanSourceDesc !== '' && strpos($cleanTargetDesc, $cleanSourceDesc) === false) {
-                    $targetTask->description = ($targetTask->description ?? '') . "\n\n--- [Fusionado desde: {$task->title}] ---\n\n" . $task->description;
+                    $descBlock = "\n\n--- [Fusionado desde: {$task->title}] ---\n\n" . $task->description;
+                    $targetTask->description = ($targetTask->description ?? '') . $descBlock;
+                    $snapshot['appended_description_block'] = $descBlock;
                 }
 
-                $cleanSourceObs = trim(strip_tags($task->observations ?? ''));
-                $cleanTargetObs = trim(strip_tags($targetTask->observations ?? ''));
+                $sourceObs = data_get($task->metadata, 'observations');
+                $targetObs = data_get($targetTask->metadata, 'observations');
+                $cleanSourceObs = trim(strip_tags($sourceObs ?? ''));
+                $cleanTargetObs = trim(strip_tags($targetObs ?? ''));
                 if ($cleanSourceObs !== '' && strpos($cleanTargetObs, $cleanSourceObs) === false) {
-                    $targetTask->observations = ($targetTask->observations ?? '') . "\n\n--- [Fusionado desde: {$task->title}] ---\n\n" . $task->observations;
+                    $obsBlock = "\n\n--- [Fusionado desde: {$task->title}] ---\n\n" . $sourceObs;
+                    $targetMeta = is_array($targetTask->metadata) ? $targetTask->metadata : [];
+                    $targetMeta['observations'] = ($targetObs ?? '') . $obsBlock;
+                    $targetTask->metadata = $targetMeta;
+                    $snapshot['appended_observations_block'] = $obsBlock;
                 }
+
+                // 1b. Merge metadata links (for link activities, avoiding URL duplicates)
+                $linksBefore = array_map(
+                    fn($item) => rtrim(trim((string) ($item['url'] ?? '')), '/'),
+                    $targetTask->getLinks()
+                );
+                $addedLinks = $targetTask->mergeLinksFrom($task);
+                if ($addedLinks > 0) {
+                    $linksAfter = $targetTask->getLinks();
+                    $beforeLookup = array_fill_keys($linksBefore, true);
+                    foreach ($linksAfter as $item) {
+                        $normUrl = rtrim(trim((string) ($item['url'] ?? '')), '/');
+                        if ($normUrl !== '' && !isset($beforeLookup[$normUrl])) {
+                            $snapshot['added_link_urls'][] = $item['url'];
+                        }
+                    }
+                }
+
                 $targetTask->save();
 
                 // 2. Subtasks → target
-                $task->children()->update(['parent_id' => $targetTask->id]);
+                $snapshot['children_ids'] = $task->children()->pluck('id')->all();
+                if (!empty($snapshot['children_ids'])) {
+                    $task->children()->whereIn('id', $snapshot['children_ids'])->update(['parent_id' => $targetTask->id]);
+                }
 
                 // 3. Time Logs
-                $task->timeLogs()->update(['task_id' => $targetTask->id]);
+                $snapshot['time_log_ids'] = $task->timeLogs()->pluck('id')->all();
+                if (!empty($snapshot['time_log_ids'])) {
+                    $task->timeLogs()->whereIn('id', $snapshot['time_log_ids'])->update(['task_id' => $targetTask->id]);
+                }
 
                 // 4. Attachments
-                \App\Models\ActivityAttachment::where('activity_id', $task->id)
-                    ->update(['activity_id' => $targetTask->id]);
+                $snapshot['attachment_ids'] = \App\Models\ActivityAttachment::where('activity_id', $task->id)->pluck('id')->all();
+                if (!empty($snapshot['attachment_ids'])) {
+                    \App\Models\ActivityAttachment::whereIn('id', $snapshot['attachment_ids'])
+                        ->update(['activity_id' => $targetTask->id]);
+                }
 
                 // 5. Notes
-                $task->notes()->update(['activity_id' => $targetTask->id]);
+                $snapshot['note_ids'] = $task->notes()->pluck('id')->all();
+                if (!empty($snapshot['note_ids'])) {
+                    $task->notes()->whereIn('id', $snapshot['note_ids'])->update(['activity_id' => $targetTask->id]);
+                }
 
                 // 6. Kudos (if applicable to activities)
-                \App\Models\Kudo::where('task_id', $task->id)->update(['task_id' => $targetTask->id]);
+                $snapshot['kudo_ids'] = \App\Models\Kudo::where('task_id', $task->id)->pluck('id')->all();
+                if (!empty($snapshot['kudo_ids'])) {
+                    \App\Models\Kudo::whereIn('id', $snapshot['kudo_ids'])->update(['task_id' => $targetTask->id]);
+                }
 
                 // 7. History
-                $task->histories()->update(['activity_id' => $targetTask->id]);
+                $snapshot['history_ids'] = $task->histories()->pluck('id')->all();
+                if (!empty($snapshot['history_ids'])) {
+                    $task->histories()->whereIn('id', $snapshot['history_ids'])->update(['activity_id' => $targetTask->id]);
+                }
 
                 // 8. Tags (no duplicates)
                 foreach ($task->tags as $tag) {
                     if (!$targetTask->tags()->where('tag', $tag->tag)->exists()) {
                         $tag->update(['activity_id' => $targetTask->id]);
+                        $snapshot['tag_ids'][] = $tag->id;
                     }
                 }
 
@@ -208,14 +267,30 @@ class ActivityBulkController extends Controller
                         : $existsQuery->where('group_id', $assignment->group_id);
                     if (!$existsQuery->exists()) {
                         $assignment->update(['activity_id' => $targetTask->id]);
+                        $snapshot['assignment_ids'][] = $assignment->id;
                     }
                 }
 
-                // 12. History trail on target + delete source
+                // 11. Structured merge record (enables safe reversal)
+                \App\Models\ActivityMerge::create([
+                    'team_id'            => $team->id,
+                    'target_activity_id' => $targetTask->id,
+                    'source_activity_id' => $task->id,
+                    'source_title'       => $task->title,
+                    'source_type'        => $task->type ?? 'task',
+                    'merged_by_id'       => auth()->id(),
+                    'snapshot'           => $snapshot,
+                ]);
+
+                // 12. History trail on target + delete source (soft-delete preserves source for reversal)
+                $mergeNote = "Actividad ID #{$task->id} ('{$task->title}') fusionada en bloque en esta actividad.";
+                if ($addedLinks > 0) {
+                    $mergeNote .= " ({$addedLinks} enlace(s) incorporado(s))";
+                }
                 $targetTask->histories()->create([
                     'user_id' => auth()->id(),
                     'action'  => 'task_merged',
-                    'notes'   => "Actividad ID #{$task->id} ('{$task->title}') fusionada en bloque en esta actividad.",
+                    'notes'   => $mergeNote,
                 ]);
 
                 $this->activityService->delete($task);
@@ -231,5 +306,33 @@ class ActivityBulkController extends Controller
 
         return redirect()->route('teams.activities.show', [$team, $targetTask])
             ->with('success', $msg . '.');
+    }
+
+    /**
+     * Revierte una fusión de actividades previamente registrada.
+     */
+    public function revertMerge(
+        Request $request,
+        Team $team,
+        Activity $activity,
+        \App\Models\ActivityMerge $merge,
+        \App\Actions\Activities\RevertMergeAction $revertAction
+    ) {
+        if ($activity->team_id !== $team->id || $merge->team_id !== $team->id || (int) $merge->target_activity_id !== (int) $activity->id) {
+            abort(404);
+        }
+
+        if (auth()->user()->cannot('update', $activity)) {
+            return back()->with('warning', 'No tienes permisos para revertir fusiones en esta actividad.');
+        }
+
+        $result = $revertAction->execute($merge, auth()->user());
+
+        if (!$result['success']) {
+            return back()->with('warning', $result['message']);
+        }
+
+        return redirect()->route('teams.activities.show', [$team, $activity])
+            ->with('success', $result['message']);
     }
 }

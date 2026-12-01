@@ -626,6 +626,64 @@ class ActivityController extends Controller
 
         return response()->json(['success' => true, 'message' => $result['message']]);
     }
+
+    /**
+     * Reordena la colección de enlaces de una actividad de tipo enlace.
+     */
+    public function reorderLinks(\Illuminate\Http\Request $request, \App\Models\Team $team, \App\Models\Activity $activity)
+    {
+        if ($activity->team_id !== $team->id || $activity->type !== 'link') {
+            return response()->json(['success' => false, 'message' => __('activities.not_found')], 404);
+        }
+
+        if (auth()->user()->cannot('update', $activity)) {
+            return response()->json(['success' => false, 'message' => 'No tienes permiso para modificar esta actividad.'], 403);
+        }
+
+        $validated = $request->validate([
+            'links'         => 'required|array|min:1',
+            'links.*.title' => 'nullable|string|max:500',
+            'links.*.url'   => 'required|string|max:2048',
+        ]);
+
+        $normalized = [];
+        foreach ($validated['links'] as $item) {
+            $url = trim((string) ($item['url'] ?? ''));
+            if ($url === '') {
+                continue;
+            }
+            $title = trim((string) ($item['title'] ?? ''));
+            $normalized[] = [
+                'title' => $title !== '' ? $title : $url,
+                'url'   => $url,
+            ];
+        }
+
+        if (empty($normalized)) {
+            return response()->json(['success' => false, 'message' => 'La lista de enlaces no puede quedar vacía.'], 422);
+        }
+
+        $metadata = is_array($activity->metadata) ? $activity->metadata : [];
+        $metadata['links'] = $normalized;
+        if (array_key_exists('url', $metadata)) {
+            $metadata['url'] = $normalized[0]['url'];
+        }
+
+        $activity->metadata = $metadata;
+        $activity->save();
+
+        $activity->histories()->create([
+            'user_id' => auth()->id(),
+            'action'  => 'links_reordered',
+            'notes'   => 'Orden de la colección de enlaces actualizado.',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'links'   => $normalized,
+            'message' => __('Orden de enlaces guardado.'),
+        ]);
+    }
 }
 
 

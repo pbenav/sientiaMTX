@@ -228,10 +228,48 @@ class ForumMessageController extends Controller
             'drive_attachments' => 'nullable|string',
         ]);
 
+        $oldContent = $message->content;
+
         $message->update([
             'content' => $validated['content'],
             'is_edited' => true,
         ]);
+
+        // Notificar menciones nuevas añadidas al editar el mensaje
+        app(\App\Services\MentionNotificationService::class)->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $validated['content'],
+            oldText: $oldContent,
+            contextLabel: 'un mensaje del foro',
+            resourceTitle: $thread->title,
+            url: route('teams.forum.show', [$team->id, $thread->id]),
+            extraData: [
+                'thread_id'  => $thread->id,
+                'message_id' => $message->id,
+            ],
+            canViewFilter: function ($recipient) use ($thread, $team, $message) {
+                if (!$thread->canUserAccess($recipient, $team)) {
+                    return false;
+                }
+                if ($message->is_private) {
+                    if ($thread->activity) {
+                        $act = $thread->activity;
+                        return $recipient->id === $act->created_by_id
+                            || $act->assignedTo->contains($recipient->id)
+                            || $act->assignedGroups()->whereHas('users', fn($q) => $q->where('users.id', $recipient->id))->exists();
+                    }
+                    if ($thread->task) {
+                        $task = $thread->task;
+                        return $recipient->id === $task->created_by_id
+                            || $recipient->id === $task->assigned_user_id
+                            || $task->assignedTo->contains($recipient->id)
+                            || $task->assignedGroups()->whereHas('users', fn($q) => $q->where('users.id', $recipient->id))->exists();
+                    }
+                }
+                return true;
+            }
+        );
 
         // Handle Local Attachments
         if ($request->hasFile('attachments')) {

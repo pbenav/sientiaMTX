@@ -204,6 +204,19 @@ class ExpedienteController extends Controller
             $this->syncBidirectionalRelations($expediente, $validated['related_ids']);
         }
 
+        $mentionService = app(\App\Services\MentionNotificationService::class);
+        $mentionService->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $expediente->description,
+            oldText: null,
+            contextLabel: 'la descripción del expediente',
+            resourceTitle: "{$expediente->code} — {$expediente->title}",
+            url: route('teams.expedientes.show', [$team, $expediente]),
+            extraData: ['expediente_id' => $expediente->id],
+            canViewFilter: fn($recipient) => $mentionService->canViewExpediente($recipient, $team, $expediente)
+        );
+
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
@@ -382,6 +395,8 @@ class ExpedienteController extends Controller
             }
         }
 
+        app(\App\Services\MentionNotificationService::class)->notifyActivityMentions($activity->fresh(), null, auth()->user());
+
         return redirect()->route('teams.expedientes.show', [$team, $expediente])
             ->with('success', "Actividad '{$activity->title}' creada y vinculada al expediente correctamente.");
     }
@@ -460,6 +475,7 @@ class ExpedienteController extends Controller
         ]);
 
         // No auto-public logic to allow private dossiers with assignments.
+        $oldDescription = $expediente->description;
 
         $expediente->update($validated);
 
@@ -502,6 +518,19 @@ class ExpedienteController extends Controller
         }
         
         $this->syncBidirectionalRelations($expediente, $validated['related_ids'] ?? []);
+
+        $mentionService = app(\App\Services\MentionNotificationService::class);
+        $mentionService->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $expediente->description,
+            oldText: $oldDescription,
+            contextLabel: 'la descripción del expediente',
+            resourceTitle: "{$expediente->code} — {$expediente->title}",
+            url: route('teams.expedientes.show', [$team, $expediente]),
+            extraData: ['expediente_id' => $expediente->id],
+            canViewFilter: fn($recipient) => $mentionService->canViewExpediente($recipient, $team, $expediente)
+        );
 
         return redirect()->route('teams.expedientes.show', [$team, $expediente])
             ->with('success', 'Expediente actualizado correctamente.');

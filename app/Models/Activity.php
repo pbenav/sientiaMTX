@@ -393,6 +393,26 @@ class Activity extends Model
     }
 
     /**
+     * Registros de fusiones absorbidas por esta actividad como destino.
+     *
+     * @return HasMany<ActivityMerge, $this>
+     */
+    public function merges(): HasMany
+    {
+        return $this->hasMany(ActivityMerge::class, 'target_activity_id')->latest();
+    }
+
+    /**
+     * Registros de fusiones en las que esta actividad fue origen.
+     *
+     * @return HasMany<ActivityMerge, $this>
+     */
+    public function mergedIntoRecords(): HasMany
+    {
+        return $this->hasMany(ActivityMerge::class, 'source_activity_id')->latest();
+    }
+
+    /**
      * Relación de pertenencia a la actividad padre (template/ocurrencia).
      *
      * @return BelongsTo<self, $this>

@@ -291,6 +291,53 @@ trait ActivityAccessors
     }
 
     /**
+     * Fusiona los enlaces de otra actividad en los metadatos de esta actividad,
+     * evitando duplicados por URL.
+     *
+     * @param  \App\Models\Activity  $source
+     * @return int Número de enlaces nuevos incorporados
+     */
+    public function mergeLinksFrom(\App\Models\Activity $source): int
+    {
+        $sourceLinks = $source->getLinks();
+        if (empty($sourceLinks)) {
+            return 0;
+        }
+
+        $targetLinks = $this->getLinks();
+        $existingUrls = [];
+        foreach ($targetLinks as $item) {
+            $existingUrls[rtrim(trim($item['url']), '/')] = true;
+        }
+
+        $added = 0;
+        foreach ($sourceLinks as $item) {
+            $normalizedUrl = rtrim(trim($item['url']), '/');
+            if ($normalizedUrl === '' || isset($existingUrls[$normalizedUrl])) {
+                continue;
+            }
+
+            $targetLinks[] = [
+                'title' => $item['title'],
+                'url'   => $item['url'],
+            ];
+            $existingUrls[$normalizedUrl] = true;
+            $added++;
+        }
+
+        if ($added > 0) {
+            $metadata = $this->metadata ?? [];
+            $metadata['links'] = array_values($targetLinks);
+            if (array_key_exists('url', $metadata)) {
+                $metadata['url'] = $metadata['links'][0]['url'] ?? $metadata['url'];
+            }
+            $this->metadata = $metadata;
+        }
+
+        return $added;
+    }
+
+    /**
      * Obtiene el título Open Graph para enlaces.
      */
     public function getOgTitle(): ?string

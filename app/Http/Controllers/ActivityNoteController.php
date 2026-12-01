@@ -27,6 +27,20 @@ class ActivityNoteController extends Controller
             'visibility' => $validated['visibility'],
         ]);
 
+        if ($validated['visibility'] !== 'private') {
+            app(\App\Services\MentionNotificationService::class)->notifyNewMentions(
+                team: $team,
+                author: auth()->user(),
+                newText: $validated['content'],
+                oldText: null,
+                contextLabel: 'una nota de la actividad',
+                resourceTitle: $activity->title,
+                url: route('teams.activities.show', [$team, $activity]) . '#notes',
+                extraData: ['activity_id' => $activity->id],
+                canViewFilter: fn($recipient) => $recipient->can('view', $activity)
+            );
+        }
+
         return redirect()->route('teams.activities.show', [$team, $activity])->withFragment('notes')->with('success', __('activities.note_added'));
     }
 
@@ -44,10 +58,26 @@ class ActivityNoteController extends Controller
             'visibility' => 'required|in:private,internal',
         ]);
 
+        $oldContent = $note->visibility === 'private' ? null : $note->content;
+
         $note->update([
             'content' => $validated['content'],
             'visibility' => $validated['visibility'],
         ]);
+
+        if ($validated['visibility'] !== 'private') {
+            app(\App\Services\MentionNotificationService::class)->notifyNewMentions(
+                team: $team,
+                author: auth()->user(),
+                newText: $validated['content'],
+                oldText: $oldContent,
+                contextLabel: 'una nota de la actividad',
+                resourceTitle: $activity->title,
+                url: route('teams.activities.show', [$team, $activity]) . '#notes',
+                extraData: ['activity_id' => $activity->id],
+                canViewFilter: fn($recipient) => $recipient->can('view', $activity)
+            );
+        }
 
         return redirect()->route('teams.activities.show', [$team, $activity])->withFragment('notes')->with('success', __('activities.note_updated'));
     }

@@ -1572,6 +1572,7 @@
                                             rows="4"
                                             placeholder="Contenido del capítulo..."
                                             :upload-url="route('teams.forum.upload_image', $team)"
+                                            :mentions-url="route('teams.mentions', $team)"
                                         />
                                     </div>
                                     <div class="flex items-center justify-end gap-2">
@@ -2466,6 +2467,7 @@
                             rows="5"
                             placeholder="Escribe el contenido del capítulo utilizando sintaxis Markdown..."
                             :upload-url="route('teams.forum.upload_image', $team)"
+                            :mentions-url="route('teams.mentions', $team)"
                         />
                     </div>
                 </div>

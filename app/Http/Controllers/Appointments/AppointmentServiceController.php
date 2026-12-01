@@ -120,6 +120,16 @@ class AppointmentServiceController extends Controller
 
         $service = auth()->user()->appointmentServices()->create($data);
 
+        app(\App\Services\MentionNotificationService::class)->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $service->description,
+            oldText: null,
+            contextLabel: 'la descripción del servicio de citas',
+            resourceTitle: $service->name,
+            url: route('appointments.services.index', $team)
+        );
+
         // Guardar horarios de disponibilidad
         $schedules = $request->input('schedules', []);
         foreach ($schedules as $dayOfWeek => $sched) {
@@ -237,7 +247,18 @@ class AppointmentServiceController extends Controller
             $data['data_protection'] = null;
         }
 
+        $oldDescription = $service->description;
         $service->update($data);
+
+        app(\App\Services\MentionNotificationService::class)->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $service->description,
+            oldText: $oldDescription,
+            contextLabel: 'la descripción del servicio de citas',
+            resourceTitle: $service->name,
+            url: route('appointments.services.index', $team)
+        );
 
         // Actualizar horarios de disponibilidad
         $service->schedules()->delete();

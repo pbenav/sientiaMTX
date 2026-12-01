@@ -36,11 +36,28 @@ class ExpedienteNoteController extends Controller
             'is_private' => 'boolean',
         ]);
 
+        $isPrivate = $request->has('is_private') ? (bool) $validated['is_private'] : false;
+
         $expediente->notes()->create([
             'user_id' => auth()->id(),
             'content' => $validated['content'],
-            'is_private' => $request->has('is_private') ? $validated['is_private'] : false,
+            'is_private' => $isPrivate,
         ]);
+
+        $mentionService = app(\App\Services\MentionNotificationService::class);
+        $mentionService->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $validated['content'],
+            oldText: null,
+            contextLabel: 'una nota del expediente',
+            resourceTitle: "{$expediente->code} — {$expediente->title}",
+            url: route('teams.expedientes.show', [$team, $expediente]) . '#notes',
+            extraData: ['expediente_id' => $expediente->id],
+            canViewFilter: fn($recipient) => $isPrivate
+                ? $recipient->isCoordinator($team)
+                : $mentionService->canViewExpediente($recipient, $team, $expediente)
+        );
 
         return back()->with('success', 'Nota añadida correctamente.');
     }
@@ -67,10 +84,28 @@ class ExpedienteNoteController extends Controller
             'is_private' => 'boolean',
         ]);
 
+        $isPrivate = $request->has('is_private') ? (bool) $validated['is_private'] : false;
+        $oldContent = ($note->is_private && !$isPrivate) ? null : $note->content;
+
         $note->update([
             'content' => $validated['content'],
-            'is_private' => $request->has('is_private') ? $validated['is_private'] : false,
+            'is_private' => $isPrivate,
         ]);
+
+        $mentionService = app(\App\Services\MentionNotificationService::class);
+        $mentionService->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $validated['content'],
+            oldText: $oldContent,
+            contextLabel: 'una nota del expediente',
+            resourceTitle: "{$expediente->code} — {$expediente->title}",
+            url: route('teams.expedientes.show', [$team, $expediente]) . '#notes',
+            extraData: ['expediente_id' => $expediente->id],
+            canViewFilter: fn($recipient) => $isPrivate
+                ? $recipient->isCoordinator($team)
+                : $mentionService->canViewExpediente($recipient, $team, $expediente)
+        );
 
         return back()->with('success', 'Nota actualizada correctamente.');
     }

@@ -288,6 +288,10 @@ Route::middleware('auth')->group(function () {
         Route::post('activities/{activity}/clone-deprecated', [\App\Http\Controllers\ActivityController::class, 'cloneDeprecated'])->name('teams.activities.clone-deprecated')->withTrashed()->withoutScopedBindings();
         Route::post('activities/{activity}/merge-deprecated', [\App\Http\Controllers\ActivityController::class, 'mergeDeprecated'])->name('teams.activities.merge-deprecated')->withTrashed()->withoutScopedBindings();
         Route::post('activities/{activity}/restore-metadata', [\App\Http\Controllers\ActivityController::class, 'restoreMetadata'])->name('teams.activities.restore-metadata');
+        Route::post('activities/{activity}/merges/{merge}/revert', [\App\Http\Controllers\ActivityBulkController::class, 'revertMerge'])->name('teams.activities.merges.revert');
+
+        // Reordenación de enlaces en actividades de tipo enlace
+        Route::patch('activities/{activity}/links/reorder', [\App\Http\Controllers\ActivityController::class, 'reorderLinks'])->name('teams.activities.links.reorder');
 
         // Gestión de Capítulos para Documentos
         Route::post('activities/{activity}/chapters', [\App\Http\Controllers\ActivityChapterController::class, 'addChapter'])->name('teams.activities.chapters.store');

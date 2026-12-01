@@ -62,6 +62,18 @@ class ActivityChapterController extends Controller
             'action' => \Illuminate\Support\Str::limit("Añadido capítulo: {$newChapter['title']}", 100),
         ]);
 
+        app(\App\Services\MentionNotificationService::class)->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $newChapter['content'],
+            oldText: null,
+            contextLabel: "el capítulo «{$newChapter['title']}» del documento",
+            resourceTitle: $activity->title,
+            url: route('teams.activities.show', [$team, $activity]) . '?tab=chapters#chapters-section',
+            extraData: ['activity_id' => $activity->id],
+            canViewFilter: fn($recipient) => $recipient->can('view', $activity)
+        );
+
         $url = url()->previous();
         if (!str_contains($url, 'tab=')) {
             $url .= (str_contains($url, '?') ? '&' : '?') . 'tab=chapters';
@@ -89,9 +101,12 @@ class ActivityChapterController extends Controller
         $chapters = $metadata['chapters'] ?? [];
 
         $found = false;
+        $oldChapterContent = null;
+        $updatedChapterTitle = $request->get('chapter_title');
         foreach ($chapters as &$chapter) {
             if ($chapter['id'] === $chapterId) {
-                $chapter['title'] = $request->get('chapter_title');
+                $oldChapterContent = $chapter['content'] ?? null;
+                $chapter['title'] = $updatedChapterTitle;
                 $chapter['content'] = $request->get('chapter_content');
                 $chapter['updated_at'] = now()->format('Y-m-d H:i:s');
                 $chapter['updated_by_name'] = auth()->user()->name;
@@ -112,6 +127,18 @@ class ActivityChapterController extends Controller
             'user_id' => auth()->id(),
             'action' => "Actualizado capítulo ID #{$chapterId}",
         ]);
+
+        app(\App\Services\MentionNotificationService::class)->notifyNewMentions(
+            team: $team,
+            author: auth()->user(),
+            newText: $request->get('chapter_content'),
+            oldText: $oldChapterContent,
+            contextLabel: "el capítulo «{$updatedChapterTitle}» del documento",
+            resourceTitle: $activity->title,
+            url: route('teams.activities.show', [$team, $activity]) . '?tab=chapters#chapters-section',
+            extraData: ['activity_id' => $activity->id],
+            canViewFilter: fn($recipient) => $recipient->can('view', $activity)
+        );
 
         $url = url()->previous();
         if (!str_contains($url, 'tab=')) {

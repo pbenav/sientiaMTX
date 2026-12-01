@@ -15,6 +15,11 @@ class MergeActivityAction
      */
     public function execute(Activity $sourceActivity, Activity $targetActivity, int $userId): void
     {
+        // Fusionar enlaces de metadatos (actividades de tipo enlace)
+        if ($targetActivity->mergeLinksFrom($sourceActivity) > 0) {
+            $targetActivity->save();
+        }
+
         // Fusionar notas
         foreach ($sourceActivity->notes as $note) {
             $targetActivity->notes()->create([

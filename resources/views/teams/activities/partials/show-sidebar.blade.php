@@ -880,6 +880,98 @@
                 </div>
             @endif
 
+            <!-- Widget de Historial de Fusiones -->
+            @php
+                $activityMerges = $activity->merges()->with(['mergedBy', 'revertedBy', 'sourceActivity'])->get();
+            @endphp
+            @if($activityMerges->isNotEmpty())
+                <div class="bg-white dark:bg-gray-900 border border-indigo-100 dark:border-indigo-900/30 rounded-3xl overflow-hidden shadow-sm">
+                    <div class="bg-indigo-50/50 dark:bg-indigo-900/10 px-6 py-4 border-b border-indigo-100 dark:border-indigo-900/30 flex items-center justify-between">
+                        <h3 class="text-xs font-black text-indigo-900 dark:text-indigo-300 uppercase tracking-widest flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                            </svg>
+                            {{ __('Historial de Fusiones') }}
+                        </h3>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
+                            {{ $activityMerges->count() }}
+                        </span>
+                    </div>
+                    <div class="p-5 space-y-3">
+                        @foreach($activityMerges as $mergeRecord)
+                            @php
+                                $badges = $mergeRecord->getSummaryBadges();
+                                $canRevert = $mergeRecord->canBeReverted() && auth()->user()->can('update', $activity);
+                            @endphp
+                            <div class="p-3.5 rounded-2xl border {{ $mergeRecord->isReverted() ? 'bg-gray-50/60 dark:bg-gray-800/30 border-gray-200 dark:border-gray-800 opacity-75' : 'bg-indigo-50/30 dark:bg-indigo-950/20 border-indigo-100 dark:border-indigo-900/40' }}">
+                                <div class="flex items-start justify-between gap-2 mb-1.5">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-gray-900 dark:text-white truncate" title="{{ $mergeRecord->source_title }}">
+                                            {{ $mergeRecord->source_title }}
+                                        </p>
+                                        <p class="text-[10px] text-gray-500 dark:text-gray-400">
+                                            #{{ $mergeRecord->source_activity_id }} · {{ $mergeRecord->mergedBy?->name ?? 'Sistema' }} · {{ $mergeRecord->created_at->format('d/m/Y H:i') }}
+                                        </p>
+                                    </div>
+                                    @if($mergeRecord->isReverted())
+                                        <span class="shrink-0 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40">
+                                            {{ __('Revertida') }}
+                                        </span>
+                                    @else
+                                        <span class="shrink-0 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
+                                            {{ $mergeRecord->source_type }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                @if(!empty($badges))
+                                    <div class="flex flex-wrap gap-1 mb-2.5">
+                                        @foreach($badges as $badge)
+                                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
+                                                {{ $badge }}
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                @endif
+
+                                @if($mergeRecord->isReverted())
+                                    <div class="flex items-center justify-between gap-2 pt-2 border-t border-gray-200/70 dark:border-gray-700/70">
+                                        <span class="text-[10px] text-gray-500 dark:text-gray-400">
+                                            {{ __('Revertida por') }} {{ $mergeRecord->revertedBy?->name ?? 'Sistema' }} ({{ $mergeRecord->reverted_at->diffForHumans() }})
+                                        </span>
+                                        @if($mergeRecord->sourceActivity && !$mergeRecord->sourceActivity->trashed())
+                                            <a href="{{ route('teams.activities.show', [$team, $mergeRecord->sourceActivity]) }}"
+                                               class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0">
+                                                {{ __('Ver restaurada') }} →
+                                            </a>
+                                        @endif
+                                    </div>
+                                @elseif($canRevert)
+                                    <form id="revert-merge-form-{{ $mergeRecord->id }}"
+                                          action="{{ route('teams.activities.merges.revert', [$team, $activity, $mergeRecord]) }}"
+                                          method="POST"
+                                          class="pt-1">
+                                        @csrf
+                                        <button type="button"
+                                                onclick="confirmRevertMerge('revert-merge-form-{{ $mergeRecord->id }}', @js($mergeRecord->source_title))"
+                                                class="w-full text-center text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800/50 py-1.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                                            </svg>
+                                            {{ __('Revertir fusión') }}
+                                        </button>
+                                    </form>
+                                @elseif(!$mergeRecord->sourceActivity)
+                                    <p class="text-[10px] text-gray-400 italic pt-1">
+                                        {{ __('La actividad origen fue purgada de la papelera; no es posible revertir.') }}
+                                    </p>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             <!-- Foro / Discusión -->
             <div class="mt-0">
                 @include('teams.forum.partials.thread-widget', ['task' => $activity])
@@ -889,6 +981,33 @@
 
     @push('scripts')
         <script>
+            function confirmRevertMerge(formId, sourceTitle) {
+                const form = document.getElementById(formId);
+                if (!form) return;
+                const safeTitle = String(sourceTitle ?? '').replace(/[&<>"']/g, (ch) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[ch]));
+
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        title: '{{ __('¿Revertir esta fusión?') }}',
+                        html: `<p class="text-sm text-gray-600 dark:text-gray-300">Se restaurará la actividad <strong>"${safeTitle}"</strong> y se le devolverán sus enlaces, adjuntos, notas y elementos originales sin afectar a los cambios posteriores de esta actividad.</p>`,
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#d97706',
+                        cancelButtonColor: '#6b7280',
+                        confirmButtonText: '{{ __('Sí, revertir fusión') }}',
+                        cancelButtonText: '{{ __('Cancelar') }}',
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            form.submit();
+                        }
+                    });
+                } else if (confirm(`¿Revertir la fusión y restaurar "${sourceTitle}"?`)) {
+                    form.submit();
+                }
+            }
+
             function nudgeUser(taskIds, userId = null) {
                 const isBulk = Array.isArray(taskIds) || (taskIds && typeof taskIds === 'object' && taskIds.length !== undefined);
                 const ids = isBulk ? Array.from(taskIds) : [taskIds];

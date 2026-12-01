@@ -148,7 +148,10 @@ class ActivityService
 
             $this->notifyGuests($activity);
 
-            return $activity->fresh();
+            $freshActivity = $activity->fresh();
+            app(\App\Services\MentionNotificationService::class)->notifyActivityMentions($freshActivity, null, auth()->user());
+
+            return $freshActivity;
         });
     }
 
@@ -276,7 +279,10 @@ class ActivityService
 
             $this->notifyGuests($activity);
 
-            return $activity->fresh();
+            $freshActivity = $activity->fresh();
+            app(\App\Services\MentionNotificationService::class)->notifyActivityMentions($freshActivity, $oldValues, auth()->user());
+
+            return $freshActivity;
         });
     }
 
