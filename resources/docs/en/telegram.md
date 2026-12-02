@@ -48,6 +48,9 @@ If you want to sync a Telegram group with the chat widget of a team in SientiaMT
   3. In SientiaMTX, go to the team edition: **Teams → Edit**.
   4. Paste that group ID into the **"Telegram Chat ID"** box of the corresponding team and save changes.
 
+> [!TIP]
+> **Automatic Draft Persistence:** The floating Telegram widget automatically saves unsent message drafts (including active replies) per user and team in your browser. Closing the widget, pressing `Esc`, or navigating to another page keeps your draft intact until you send it.
+
 ---
 
 ## 🔔 What notifications will I receive?

@@ -34,7 +34,7 @@ El motor operativo clásico potenciado con Eisenhower.
 
 ### 1.2. Documento (`document`)
 Gestión documental colaborativa con capacidades ofimáticas completas dentro del navegador:
-- **Suite Ofimática OnlyOffice**: Edición colaborativa simultánea de archivos `.docx`, `.xlsx` y `.pptx` alojados de forma segura en la infraestructura propia sin depender de nubes de terceros.
+- **Suite Ofimática OnlyOffice (incl. PDF nativo)**: Edición colaborativa simultánea de archivos `.docx`, `.xlsx`, `.pptx` y **edición directa de archivos `.pdf` locales** alojados de forma segura en la infraestructura propia sin depender de nubes de terceros. Los PDFs ya firmados y los recibos oficiales de firma quedan automáticamente protegidos frente a edición.
 - **Editor Gráfico Filerobot**: Editor de imágenes avanzado con herramientas de recorte, rotación, filtros de color, anotaciones y marcas de agua. Integra control de capas con alto `z-index` para evitar solapamientos con modales.
 - **Capítulos y Estructura**: Posibilidad de añadir capítulos estructurados de texto con autoría individual y marcas de tiempo, o inyectar secciones completas redactadas por **Ax.ia**.
 - **Control de Versiones y Estados**: `draft`, `review`, `approved`, `rejected` y `archived`.
@@ -88,7 +88,8 @@ Registro formal de consensos, resoluciones de junta y directrices vinculantes pa
   - **Alternativas consideradas**: Registro de opciones descartadas y pros/contras analizados.
   - **Nivel de Impacto**: Calificación de repercusión (`Bajo`, `Medio`, `Alto`).
 - **Flujo de Decisión**: Estados `Propuesto` ➔ `Aprobado` ➔ `Rechazado` / `Pospuesto` / `Sustituido`.
-- **Firma Interna de Miembros**: Registro de validación y consentimiento de cada uno de los responsables o miembros decisores.
+- **Selección Granular de Firmantes Internos**: Permite especificar qué miembros de los asignados al acuerdo **deben firmarlo** y cuáles quedan asignados únicamente para **seguimiento/información** (sin requisito de firma). Puede configurarse al crear, editar o directamente desde la ficha del acuerdo mediante el panel **«Elegir firmantes»**, protegiendo siempre a quienes ya hayan estampado su firma.
+- **Firma Directa de PDFs Adjuntos y Recibo Oficial**: Además de firmar sobre los términos redactados, permite firmar directamente sobre uno o varios archivos adjuntos (PDF local, Google Drive o documentos OnlyOffice convertidos automáticamente a PDF y unificados), estampando el sello CSV/QR sobre el propio documento y generando un **Recibo Oficial de Firma PDF** con huella SHA-256.
 
 ---
 

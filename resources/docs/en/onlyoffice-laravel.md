@@ -67,6 +67,7 @@ return [
         'word'  => ['docx', 'doc', 'odt', 'rtf', 'txt'],
         'cell'  => ['xlsx', 'xls', 'ods', 'csv'],
         'slide' => ['pptx', 'ppt', 'odp'],
+        'pdf'   => ['pdf'],
     ],
     // Internal IPs for direct LAN bypass
     'internal_app_url'    => env('ONLYOFFICE_INTERNAL_APP_URL'),

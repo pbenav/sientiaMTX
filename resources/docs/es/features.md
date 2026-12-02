@@ -49,10 +49,10 @@ El centro de mando donde converge el esfuerzo del equipo y el pulso de los servi
 
 ### ⚡ Los 7 Tipos de Actividades
 *   **Tareas (`task`)**: Ejecución operativa, subtareas jerárquicas y cálculo de fecha de finalización (`completed_at`).
-*   **Documentos (`document`)**: Suite OnlyOffice integrada en vivo, editor gráfico Filerobot y **Navegador Jerárquico de Archivos** por carpetas con arrastrar y soltar (*drag & drop*), selección múltiple, acciones masivas y herencia de privacidad.
+*   **Documentos (`document`)**: Suite OnlyOffice integrada en vivo (incluyendo **edición directa de PDFs locales** con protección de documentos firmados), editor gráfico Filerobot y **Navegador Jerárquico de Archivos** por carpetas con arrastrar y soltar (*drag & drop*), selección múltiple, acciones masivas y herencia de privacidad.
 *   **Notas (`note`)**: Apuntes rápidos con dictado por voz y fijado (`pinned`).
 *   **Enlaces (`link`)**: Tarjetas de recursos web con extracción automática de OpenGraph.
-*   **Acuerdos (`agreement`)**: Registro de decisiones de equipo con justificación, alternativas, nivel de impacto y firmas digitales internas.
+*   **Acuerdos (`agreement`)**: Registro de decisiones de equipo con justificación, alternativas, nivel de impacto, **selección granular de qué miembros asignados deben firmar**, firma directa sobre PDFs adjuntos y **Recibo Oficial de Firma PDF** con CSV/QR.
 *   **Reuniones (`meeting`)**: Sesiones presenciales, salas Jitsi o Google Meet con agendas y actas.
 *   **Recordatorios (`reminder`)**: Notificaciones multicanal (Telegram, WhatsApp, Mail, Push) con cuenta atrás y toggle switch interactivo.
 
@@ -85,6 +85,15 @@ El centro de mando donde converge el esfuerzo del equipo y el pulso de los servi
 
 *   **Evolución Profesional**: Las actividades alimentan un árbol de habilidades (Soporte, Desarrollo, Sistemas, etc.), permitiendo ver el crecimiento real de cada colaborador.
 *   **Puntos de Resiliencia**: Reconocimiento especial para quienes aceptan retos fuera de su área de especialidad.
+
+---
+
+## 🌐 7. Micrositios Públicos, Carpetas Temáticas y Productividad en Editores
+
+*   **Carpetas Temáticas**: Agrupación de micrositios por temática con icono, color y descripción, tanto en la gestión de equipo como en el directorio público.
+*   **Directorio Público Rediseñado (`/directorio`)**: Tarjetas amplias con **QR de gran tamaño** fácilmente escaneable, mapa lateral compacto (expandible u ocultable) y agrupación por **carpeta temática**, **equipo** o **usuario**.
+*   **Editores de Código HTML/CSS Mejorados**: Barra de herramientas superior con búsqueda en vivo (`Ctrl+F`), botones **Anterior / Siguiente**, contador de coincidencias, `Aa`, auto-indentado, copia rápida y **pantalla completa real (`F11`)**.
+*   **Modo Sin Distracciones y Borradores de Chat**: Pantalla completa unificada con búsqueda integrada en textareas/Markdown, y persistencia automática de borradores sin enviar en los widgets de **Telegram** y **WhatsApp**.
 
 ---
 

@@ -23,7 +23,13 @@ SientiaMTX no es solo una herramienta de gestión; es un ecosistema diseñado pa
 
 ## ✨ Características Principales
 
-### 🌟 Novedades Recientes (v1.1.0)
+### 🌟 Novedades Recientes (v1.3.x)
+*   **Firma Directa de PDFs Adjuntos y Recibo Oficial**: En Circuitos y Acuerdos permite firmar directamente sobre PDFs locales, documentos de Google Drive o archivos OnlyOffice (convertidos vía LibreOffice y unificados), estampando el sello CSV/QR sobre el propio PDF y generando un Recibo Oficial de Firma con SHA-256.
+*   **Selección Granular de Firmantes en Acuerdos**: Permite indicar qué usuarios asignados a un acuerdo deben firmarlo y cuáles quedan solo en seguimiento/información, protegiendo siempre las firmas ya emitidas.
+*   **Edición Nativa de PDFs Locales en OnlyOffice**: Soporte para editar archivos `.pdf` locales directamente desde OnlyOffice, con bloqueo automático de PDFs firmados y recibos oficiales.
+*   **Micrositios con Carpetas Temáticas y Directorio Rediseñado**: Organización de micrositios en carpetas temáticas (icono y color), directorio público (`/directorio`) con tarjetas amplias, **códigos QR grandes escaneables**, mapa lateral compacto (expandible/ocultable) y agrupación por carpeta, equipo o usuario.
+*   **Editores a Pantalla Completa y Barra de Búsqueda en Código**: Modo sin distracciones reparado en CodeMirror, Markdown y textareas globales, y barra superior en editores HTML/CSS con búsqueda en vivo (`Ctrl+F`), botones Anterior/Siguiente, contador de coincidencias, auto-indentado y copia rápida.
+*   **Persistencia de Borradores en Telegram y WhatsApp**: Los mensajes escritos sin enviar se conservan automáticamente al cerrar el widget o cambiar de página.
 *   **Circuitos de Tramitación y Firma Digital**: Flujos colegiados de validación con doble vía: **AutoFirma (PAdES)** y **Conformidad Acreditada (CSV)** según Ley 39/2015 y eIDAS.
 *   **Sede de Cotejo y Códigos QR**: Diligencias oficiales con Código Seguro de Verificación (CSV), huellas SHA-256 completas y QR directo para verificación pública ciudadana (`/verificar/{csv}`).
 *   **Tablón Edictal Electrónico**: Publicación pública de resoluciones y acuerdos oficiales con control de vigencia y plazos.

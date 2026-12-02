@@ -50,7 +50,7 @@ A partir de la versión v1.2.0, el trabajo se estructura a través del modelo un
 2. **Documentos (`document`)**: Archivos ofimáticos editables en vivo mediante **OnlyOffice** e imágenes retocables con el editor gráfico **Filerobot**.
 3. **Notas (`note`)**: Apuntes rápidos con formato Markdown y soporte de dictado por voz con transcripción por Ax.ia.
 4. **Enlaces (`link`)**: Tarjetas de recursos web con extracción automática de OpenGraph (`og:title`, `og:image`).
-5. **Acuerdos (`agreement`)**: Decisiones colegiadas con registro de justificación, alternativas, nivel de impacto y firma digital interna de los miembros.
+5. **Acuerdos (`agreement`)**: Decisiones colegiadas con registro de justificación, alternativas, nivel de impacto, **selección individual de qué miembros asignados deben firmar** (diferenciando firmantes de usuarios solo para seguimiento) y firma digital sobre términos o directamente sobre PDFs adjuntos.
 6. **Reuniones (`meeting`)**: Sesiones presenciales, salas instantáneas en **Sientia Meet (Jitsi)** o **Google Meet** con apertura automática de salas, agendas y actas de reunión.
 7. **Recordatorios (`reminder`)**: Alarmas con cuenta atrás, interruptor de completado y avisos por Telegram, WhatsApp, Email y Push.
 
@@ -157,6 +157,26 @@ SientiaMTX incorpora un flujo oficial de gobernanza colegiada conforme a la **Le
 - **Tablón Edictal Público (`/tablon/{team}`)**: Permite publicar acuerdos y resoluciones concluidas en el tablón web del organismo con asignación de código edictal oficial, control de plazos de exposición y descarga pública de la diligencia oficial firmada.
 - **Bandeja de Firmas Pendientes (`/teams/{team}/circuitos/pendientes`)**: Panel específico para revisar y rubricar al instante todas las etapas asignadas al usuario sin tener que buscar cada actividad o expediente individualmente.
 - **Plantillas de Circuito (`/teams/{team}/circuitos/plantillas`)**: Los coordinadores pueden diseñar circuitos predefinidos para estandarizar los trámites habituales de la organización.
+
+---
+
+### Widgets de Telegram y WhatsApp con Persistencia de Borradores
+- **Borradores Automáticos**: Los mensajes escritos y aún no enviados (incluyendo citas de respuesta) se guardan automáticamente por usuario y equipo en el navegador. Si cierras la ventana del chat, pulsas `Esc` o navegas a otra pantalla para consultar un dato, tu texto sigue intacto al regresar y se muestra un indicador discreto en el botón flotante.
+
+### Editores de Texto, Markdown y Código a Pantalla Completa
+- **Modo Sin Distracciones Universal**: Todos los editores (áreas de texto, Markdown y editores de código HTML/CSS) disponen de un modo a pantalla completa real (`100vw × 100dvh`) con preservación de cursor/scroll y **buscador integrado** (`Ctrl+F`, navegación anterior/siguiente con `Shift+Enter` / `Enter` y contador de coincidencias).
+
+---
+
+## 🌐 12. Micrositios Públicos, Carpetas Temáticas y Directorio
+
+SientiaMTX permite publicar portales web independientes (HTML/CSS + Tailwind) con geolocalización y código QR:
+- **Carpetas Temáticas**: Organiza tus micrositios por temática (ej. *Turismo*, *Eventos*, *Campañas*) con icono, color y descripción propios. Puedes crear carpetas desde el listado o directamente en línea al crear/editar un micrositio, filtrar por carpeta y activar la **vista agrupada**.
+- **Editor de Código CSS/HTML con Barra Superior**: Cada editor incorpora una barra superior integrada (visible tanto en vista normal como a pantalla completa `F11`) con **cuadro de búsqueda (`Ctrl+F`)**, botones **Anterior (`↑`) / Siguiente (`↓`)**, contador de coincidencias, opción **Aa** (mayúsculas/minúsculas), indicador `Ln, Col`, **Auto-indentar** y **Copiar**.
+- **Directorio Público (`/directorio`)**:
+  - **Tarjetas Amplias y QR Grande Escaneable**: Las tarjetas de micrositios ocupan el protagonismo principal (75 % del ancho) con códigos **QR de gran tamaño (`116×116 px`)** listos para escanear directamente y botón de ampliación/descarga.
+  - **Mapa Compacto**: El mapa de geolocalización ocupa un panel lateral compacto (25 %) que puede ampliarse u ocultarse en un clic.
+  - **Filtros y Agrupación Flexible**: Permite buscar y filtrar por carpeta temática o equipo, así como agrupar los resultados por **carpeta/temática**, **equipo** o **usuario/autor**.
 
 ---
 

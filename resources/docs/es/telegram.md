@@ -48,6 +48,9 @@ Si deseas sincronizar un grupo de Telegram con el widget de chat de un equipo en
   3. En SientiaMTX, entra en la edición del equipo: **Equipos → Editar**.
   4. Pega ese ID del grupo en la casilla **"Telegram Chat ID"** del equipo correspondiente y guarda los cambios.
 
+> [!TIP]
+> **Persistencia Automática de Borradores:** El widget flotante de Telegram guarda automáticamente los mensajes que estés escribiendo (y la cita de respuesta activa) por usuario y equipo. Si cierras el widget, pulsas `Esc` o navegas a otra página para consultar algo, tu borrador permanecerá intacto hasta que lo envíes.
+
 ---
 
 ## 🔔 ¿Qué notificaciones recibiré?

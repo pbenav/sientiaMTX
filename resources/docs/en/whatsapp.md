@@ -60,7 +60,7 @@ The Node.js bridge sends incoming messages to Laravel via a Webhook to `http://l
 
 | Content Type | How it Works |
 |---|---|
-| **Text** | Instant bidirectional synchronization. |
+| **Text** | Instant bidirectional synchronization with **automatic unsent draft persistence** (preserved when closing the widget or navigating to another page). |
 | **Images** | Supports JPG, PNG, and WebP. You can paste them directly (`Ctrl+V`). |
 | **Voice Notes** | Direct recording from the browser (WebM/OGG format). |
 | **Stickers** | Receives stickers and displays them inside the chat widget. |

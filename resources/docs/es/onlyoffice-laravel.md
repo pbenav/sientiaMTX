@@ -68,6 +68,7 @@ return [
         'word'  => ['docx', 'doc', 'odt', 'rtf', 'txt'],
         'cell'  => ['xlsx', 'xls', 'ods', 'csv'],
         'slide' => ['pptx', 'ppt', 'odp'],
+        'pdf'   => ['pdf'],
     ],
     // IPs internas para comunicación directa LAN (bypass del proxy Apache)
     'internal_app_url'    => env('ONLYOFFICE_INTERNAL_APP_URL'),

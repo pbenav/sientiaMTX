@@ -54,6 +54,13 @@ Every completed circuit generates a tamper-evident consolidated PDF diligence:
 - **Signature Boxes with Dynamic QR Codes**: Green institutional frames with signer credentials, complete 64-character SHA-256 cryptographic hashes, and high-resolution QR codes linking to public verification.
 - **Pre-synchronized Signing**: AutoFirma downloads the document pre-stamped in the approved state, guaranteeing total synchronization.
 
+### 📄 Direct Signing of Attached Documents (PDF, Google Drive & OnlyOffice)
+Both **Workflow Circuits** and **Agreements** support signing directly on one or more attached documents instead of generating a text-only PDF:
+- **Supported Sources**: Local PDFs, **Google Drive** files, and **OnlyOffice** office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, etc.), automatically converted to PDF via LibreOffice and merged cleanly when multiple files are selected.
+- **CSV/QR Stamping on the Original PDF**: The conformity/CSV stamp and public verification QR code are applied directly onto the attached PDF (using FPDI + Ghostscript for full PDF 1.5+ compatibility), preserving the original layout.
+- **Official Signature Receipt (PDF)**: Every signature generates or updates an independent **Official Signature Receipt PDF** listing signers, timestamps, CSV, QR code, and full SHA-256 cryptographic hash.
+- **Signed Document Protection**: Signed PDFs and official receipts are automatically locked against subsequent editing in OnlyOffice to preserve legal integrity.
+
 ---
 
 ## 🌐 4. Public Document Verification Portal (`/verificar/{csv}`)

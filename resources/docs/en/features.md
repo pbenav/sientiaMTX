@@ -49,10 +49,10 @@ The command center where team effort and service pulse converge.
 
 ### ⚡ The 7 Activity Types
 *   **Tasks (`task`)**: Operational execution, hierarchical subtasks, and exact completion timestamp (`completed_at`).
-*   **Documents (`document`)**: Live OnlyOffice office editing, Filerobot graphic manipulation, and **Hierarchical File Browser** with folders, drag & drop, multi-selection, bulk actions, and privacy inheritance.
+*   **Documents (`document`)**: Live OnlyOffice office editing (including **native local PDF editing** with signed-file protection), Filerobot graphic manipulation, and **Hierarchical File Browser** with folders, drag & drop, multi-selection, bulk actions, and privacy inheritance.
 *   **Notes (`note`)**: Rich markdown notes with voice dictation and pin support (`pinned`).
 *   **Links (`link`)**: Web reference cards with automatic Open Graph metadata fetching.
-*   **Agreements (`agreement`)**: Formal records of team decisions with rationale, alternatives, impact levels, and internal digital approvals.
+*   **Agreements (`agreement`)**: Formal records of team decisions with rationale, alternatives, impact levels, **granular signer selection among assigned members**, direct signing on attached PDFs, and **Official Signature Receipt PDF** with CSV/QR.
 *   **Meetings (`meeting`)**: In-person sessions, Jitsi rooms, or Google Meet with agendas and recorded minutes.
 *   **Reminders (`reminder`)**: Multi-channel alerts (Telegram, WhatsApp, Mail, Push) with live countdown and interactive toggle switches.
 
@@ -85,6 +85,15 @@ The command center where team effort and service pulse converge.
 
 *   **Professional Evolution**: Work activities feed a skill tree (Support, Development, Systems, etc.), reflecting the authentic growth of each team member.
 *   **Resilience Points**: Special recognition for taking on challenges outside primary specialty areas.
+
+---
+
+## 🌐 7. Public Microsites, Thematic Folders & Editor Productivity
+
+*   **Thematic Folders**: Organize microsites by topic with custom icon, color, and description across both team management and the public directory.
+*   **Redesigned Public Directory (`/directorio`)**: Spacious microsite cards with **large scannable QR codes**, compact expandable/hideable map sidebar, and grouping by **thematic folder**, **team**, or **user**.
+*   **Enhanced HTML/CSS Code Editors**: Top toolbar with live search (`Ctrl+F`), **Previous / Next** match buttons, match counter, `Aa` case toggle, auto-indent, quick copy, and true **fullscreen mode (`F11`)**.
+*   **Distraction-Free Fullscreen & Chat Drafts**: Unified fullscreen mode with built-in search across textareas and Markdown editors, plus automatic unsent draft persistence in the **Telegram** and **WhatsApp** widgets.
 
 ---
 

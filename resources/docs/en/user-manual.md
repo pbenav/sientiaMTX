@@ -50,7 +50,7 @@ Starting in v1.2.0, all work is organized under the universal **Activities (Item
 2. **Documents (`document`)**: Live multi-user office editing via **OnlyOffice** and graphic asset manipulation using the **Filerobot** image editor.
 3. **Notes (`note`)**: Rich Markdown knowledge notes with voice memo recording transcribed automatically by Ax.ia.
 4. **Links (`link`)**: Smart bookmarks with automatic Open Graph metadata fetching (`og:title`, `og:image`).
-5. **Agreements (`agreement`)**: Formal consensus records with rationale, alternative analysis, impact levels, and internal digital approvals.
+5. **Agreements (`agreement`)**: Formal consensus records with rationale, alternative analysis, impact levels, **per-member signer selection** (distinguishing mandatory signers from tracking-only assignees), and direct signing on written terms or attached PDFs.
 6. **Meetings (`meeting`)**: In-person sessions, instant video rooms on **Sientia Meet (Jitsi)**, or **Google Meet** with automatic URL sanitation, agendas, and minutes.
 7. **Reminders (`reminder`)**: Alarms with live countdown timers, completion toggle switches, and dispatch via Telegram, WhatsApp, Email, or Web Push.
 
@@ -157,6 +157,26 @@ SientiaMTX incorporates an official collegial governance and administrative work
 - **Public Edict Notice Board (`/tablon/{team}`)**: Allows publishing concluded resolutions and decisions to the public municipal or organizational web board with official edict codes, active publication windows, and public access to signed diligences.
 - **Pending Signatures Inbox (`/teams/{team}/circuitos/pendientes`)**: Dedicated interface to review and sign all stages assigned to the current user in one place.
 - **Workflow Templates (`/teams/{team}/circuitos/plantillas`)**: Coordinators can standardize procedural workflows across departments with predefined sign-off stages.
+
+---
+
+### Telegram & WhatsApp Widgets with Automatic Draft Persistence
+- **Never Lose Unsent Messages**: Draft messages (including active reply context) are automatically saved per user and team in the browser. Closing the chat window, pressing `Esc`, or navigating to another page preserves your draft intact and shows a subtle indicator on the floating button until sent.
+
+### Fullscreen Distraction-Free Editors & Built-In Search
+- **Universal Fullscreen Mode**: Standard textareas, the Markdown editor, and HTML/CSS code editors all feature a true full-viewport mode (`100vw × 100dvh`) preserving cursor/scroll position with an integrated **search bar** (`Ctrl+F`, Previous/Next navigation via `Shift+Enter` / `Enter`, and match counter).
+
+---
+
+## 🌐 12. Public Microsites, Thematic Folders & Directory
+
+SientiaMTX lets teams publish standalone public web portals (HTML/CSS + Tailwind) with geolocation and QR codes:
+- **Thematic Folders**: Group related microsites by topic (e.g., *Tourism*, *Events*, *Campaigns*) with custom icons, colors, and descriptions. Create folders from the microsites index or inline while creating/editing a microsite, filter by folder, and toggle **grouped folder view**.
+- **CSS/HTML Code Editor Top Toolbar**: Every code editor features a compact top toolbar (visible both inline and in fullscreen `F11`) with a **search box (`Ctrl+F`)**, **Previous (`↑`) / Next (`↓`)** match buttons, match counter, case-sensitive toggle (`Aa`), `Ln, Col` indicator, **Auto-indent**, and **Copy**.
+- **Public Directory (`/directorio`)**:
+  - **Spacious Cards & Large Scannable QR Codes**: Microsite cards take center stage (75% width) with crisp **`116×116 px` QR codes** ready to scan directly, plus a click-to-enlarge/download modal.
+  - **Compact Map Panel**: The geolocation map sits in a compact 25% right panel that can be expanded or hidden with one click.
+  - **Flexible Filtering & Grouping**: Search and filter by thematic folder or team, and group listings by **thematic folder**, **team**, or **user/author**.
 
 ---
 

@@ -111,7 +111,7 @@ El bridge de Node cuenta con un **sistema de autodetección en caliente**: cada 
 
 | Tipo de Contenido | Funcionamiento |
 |---|---|
-| **Texto** | Sincronización instantánea bidireccional. |
+| **Texto** | Sincronización instantánea bidireccional con **guardado automático de borradores sin enviar** (se conservan al cerrar el widget o navegar a otra pantalla). |
 | **Imágenes** | Soporta JPG, PNG y WebP. Se pueden pegar directamente (`Ctrl+V`). |
 | **Notas de Voz** | Grabación directa desde el navegador (formato WebM/OGG). |
 | **Stickers** | Recepción de stickers y visualización en el chat. |

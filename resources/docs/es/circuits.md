@@ -60,6 +60,13 @@ Cada tramitación genera de forma dinámica un documento oficial consolidado en 
    - **Código QR dinámico integrado** que enlaza directamente a la URL pública de verificación del documento.
 5. **Sincronización Anticipada (`for_step`)**: Cuando un usuario accede al portal de AutoFirma, la diligencia se pre-sincroniza reflejando la etapa actual como aprobada, de manera que el PDF que viaja y sella AutoFirma coincide al 100% con el estado final del trámite.
 
+### 📄 Firma Directa de Documentos Adjuntos (PDF, Google Drive y OnlyOffice)
+Tanto en **Circuitos de Tramitación** como en **Acuerdos**, es posible elegir firmar directamente sobre uno o varios documentos adjuntos en lugar de generar un documento de texto:
+- **Orígenes Soportados**: PDFs locales, documentos de **Google Drive** y archivos ofimáticos de **OnlyOffice** (`.docx`, `.xlsx`, `.pptx`, `.odt`, etc.), que se convierten automáticamente a PDF vía LibreOffice y se unifican ordenadamente cuando se seleccionan varios archivos.
+- **Estampación CSV/QR sobre el PDF Original**: El sello de conformidad/CSV y el código QR de cotejo se estampan directamente sobre el PDF adjunto (mediante FPDI + Ghostscript para máxima compatibilidad con versiones PDF 1.5+), preservando el formato original.
+- **Recibo Oficial de Firma (PDF)**: Cada firma genera o actualiza automáticamente un **Recibo Oficial de Firma** independiente con el historial de firmantes, marcas de tiempo, código CSV, QR y huella criptográfica SHA-256.
+- **Protección de Documentos Firmados**: Los PDFs firmados y los recibos oficiales quedan bloqueados frente a edición posterior en OnlyOffice para garantizar su integridad jurídica.
+
 ---
 
 ## 🌐 4. Sede Electrónica de Verificación y Cotejo (Pública)
