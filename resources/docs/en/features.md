@@ -90,8 +90,8 @@ The command center where team effort and service pulse converge.
 
 ## 🌐 7. Public Microsites, Thematic Folders & Editor Productivity
 
-*   **Thematic Folders**: Organize microsites by topic with custom icon, color, and description across both team management and the public directory.
-*   **Redesigned Public Directory (`/directorio`)**: Spacious microsite cards with **large scannable QR codes**, compact expandable/hideable map sidebar, and grouping by **thematic folder**, **team**, or **user**.
+*   **Thematic Folders, Drag & Drop & Custom Ordering**: Organize microsites into thematic folders (custom icon, color, description), move them **individually or in multi-selected batches** by dragging onto folders (or using the floating bulk action bar), and **drag-to-reorder** both microsites and folders (`sort_order`) with immediate reflection in the public directory.
+*   **Redesigned Public Directory (`/directorio`)**: Spacious microsite cards with **large scannable QR codes**, compact expandable/hideable map sidebar, and grouping by **thematic folder**, **team**, or **user** respecting custom sort order.
 *   **Enhanced HTML/CSS Code Editors**: Top toolbar with live search (`Ctrl+F`), **Previous / Next** match buttons, match counter, `Aa` case toggle, auto-indent, quick copy, and true **fullscreen mode (`F11`)**.
 *   **Distraction-Free Fullscreen & Chat Drafts**: Unified fullscreen mode with built-in search across textareas and Markdown editors, plus automatic unsent draft persistence in the **Telegram** and **WhatsApp** widgets.
 

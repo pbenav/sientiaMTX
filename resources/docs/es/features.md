@@ -90,8 +90,8 @@ El centro de mando donde converge el esfuerzo del equipo y el pulso de los servi
 
 ## 🌐 7. Micrositios Públicos, Carpetas Temáticas y Productividad en Editores
 
-*   **Carpetas Temáticas**: Agrupación de micrositios por temática con icono, color y descripción, tanto en la gestión de equipo como en el directorio público.
-*   **Directorio Público Rediseñado (`/directorio`)**: Tarjetas amplias con **QR de gran tamaño** fácilmente escaneable, mapa lateral compacto (expandible u ocultable) y agrupación por **carpeta temática**, **equipo** o **usuario**.
+*   **Carpetas Temáticas, Drag & Drop y Ordenación Personalizada**: Agrupación de micrositios por temática con icono, color y descripción; movimiento **individual o en lote** arrastrando sobre carpetas (y barra flotante de acciones masivas) y **reordenación libre arrastrando** tanto micrositios como carpetas (`sort_order`), reflejada al instante en el directorio público.
+*   **Directorio Público Rediseñado (`/directorio`)**: Tarjetas amplias con **QR de gran tamaño** fácilmente escaneable, mapa lateral compacto (expandible u ocultable) y agrupación por **carpeta temática**, **equipo** o **usuario** respetando el orden personalizado.
 *   **Editores de Código HTML/CSS Mejorados**: Barra de herramientas superior con búsqueda en vivo (`Ctrl+F`), botones **Anterior / Siguiente**, contador de coincidencias, `Aa`, auto-indentado, copia rápida y **pantalla completa real (`F11`)**.
 *   **Modo Sin Distracciones y Borradores de Chat**: Pantalla completa unificada con búsqueda integrada en textareas/Markdown, y persistencia automática de borradores sin enviar en los widgets de **Telegram** y **WhatsApp**.
 
