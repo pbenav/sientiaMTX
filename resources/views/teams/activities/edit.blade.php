@@ -486,13 +486,58 @@
         </div>
         <div class="space-y-6 relative z-10">
             @php
-                    $assignedUserIds = $activity->assignedTo->pluck('id')->toArray();
-                    $assignedGroupIds = $activity->assignedGroups->pluck('id')->toArray();
+                    $assignedUserIds = $activity->assignedTo->pluck('id')->map(fn($id) => (int) $id)->toArray();
+                    $assignedGroupIds = $activity->assignedGroups->pluck('id')->map(fn($id) => (int) $id)->toArray();
+                    $isAgreementEdit = $activity->type === 'agreement';
+                    $existingMemberSigs = data_get($activity->metadata, 'member_signatures', []);
+                    $alreadySignedUserIds = collect($existingMemberSigs)
+                        ->filter(fn($s) => !empty($s['signed_at']))
+                        ->pluck('user_id')
+                        ->map(fn($id) => (int) $id)
+                        ->values()
+                        ->all();
+                    $initialSignerIds = data_get($activity->metadata, 'signer_selection_configured')
+                        ? array_values(array_unique(array_merge(
+                            array_map('intval', data_get($activity->metadata, 'signer_user_ids', [])),
+                            $alreadySignedUserIds
+                        )))
+                        : array_values(array_unique(array_merge(
+                            collect($existingMemberSigs)->pluck('user_id')->map(fn($id) => (int) $id)->all(),
+                            $assignedUserIds
+                        )));
+                    $initialAssignedIds = array_map('intval', old('assigned_to', $assignedUserIds));
+                    $initialSignerIds = array_map('intval', old('metadata.signer_user_ids', $initialSignerIds));
                 @endphp
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4 border-t border-gray-100 dark:border-gray-800" x-data="{
+                    isAgreement: @js($isAgreementEdit),
+                    assignedIds: @js($initialAssignedIds),
+                    signerIds: @js($initialSignerIds),
+                    signedIds: @js($alreadySignedUserIds),
+                    toggleAssigned(id, checked) {
+                        id = Number(id);
+                        if (checked) {
+                            if (!this.assignedIds.includes(id)) this.assignedIds.push(id);
+                            if (this.isAgreement && !this.signerIds.includes(id)) this.signerIds.push(id);
+                        } else {
+                            this.assignedIds = this.assignedIds.filter(i => i !== id);
+                            if (!this.signedIds.includes(id)) {
+                                this.signerIds = this.signerIds.filter(i => i !== id);
+                            }
+                        }
+                    },
+                    toggleSigner(id, checked) {
+                        id = Number(id);
+                        if (this.signedIds.includes(id)) return;
+                        if (checked) {
+                            if (!this.signerIds.includes(id)) this.signerIds.push(id);
+                        } else {
+                            this.signerIds = this.signerIds.filter(i => i !== id);
+                        }
+                    },
                     selectAll(status) {
                         document.querySelectorAll('.user-checkbox').forEach(cb => {
                             cb.checked = status;
+                            this.toggleAssigned(cb.value, status);
                             cb.dispatchEvent(new Event('change', { bubbles: true }));
                         });
                     },
@@ -504,6 +549,7 @@
                                 const userCb = document.getElementById('user_checkbox_' + id);
                                 if (userCb) {
                                     userCb.checked = isChecked;
+                                    this.toggleAssigned(id, isChecked);
                                     userCb.dispatchEvent(new Event('change', { bubbles: true }));
                                 }
                             });
@@ -512,6 +558,9 @@
                         }
                     }
                 }">
+                    @if($isAgreementEdit)
+                        <input type="hidden" name="metadata[signer_selection_configured]" value="1">
+                    @endif
                     @if ($members->count() > 0)
                         <div class="space-y-3">
                             <div class="flex items-center justify-between">
@@ -528,18 +577,49 @@
                                     </button>
                                 </div>
                             </div>
+                            @if($isAgreementEdit)
+                                <p class="text-[11px] text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/30 rounded-xl px-3 py-2">
+                                    Indica qué miembros asignados deben firmar el acuerdo. Quienes no estén marcados seguirán asignados solo para seguimiento.
+                                </p>
+                            @endif
                             <div class="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 space-y-2.5 max-h-80 overflow-y-auto">
                                 @foreach ($members as $member)
-                                    <label class="flex items-center gap-3 p-2 rounded-xl hover:bg-white dark:hover:bg-gray-800 cursor-pointer group transition-all border border-transparent hover:border-gray-150 shadow-sm">
-                                        <input type="checkbox" name="assigned_to[]" value="{{ $member->id }}"
-                                            id="user_checkbox_{{ $member->id }}"
-                                            {{ in_array($member->id, old('assigned_to', $assignedUserIds)) ? 'checked' : '' }}
-                                            class="user-checkbox accent-violet-600 w-5 h-5 rounded-lg border-gray-300 dark:border-gray-600 focus:ring-violet-500/20">
-                                        <div class="flex flex-col min-w-0">
-                                            <span class="text-sm font-bold text-gray-700 dark:text-gray-200 truncate group-hover:text-gray-900 transition-colors leading-tight">{{ $member->name }}</span>
-                                            <span class="text-[10px] text-gray-500 truncate">{{ $member->email }}</span>
-                                        </div>
-                                    </label>
+                                    @php $memberAlreadySigned = in_array((int) $member->id, $alreadySignedUserIds, true); @endphp
+                                    <div class="flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-white dark:hover:bg-gray-800 group transition-all border border-transparent hover:border-gray-150 shadow-sm">
+                                        <label class="flex items-center gap-3 cursor-pointer min-w-0 flex-1">
+                                            <input type="checkbox" name="assigned_to[]" value="{{ $member->id }}"
+                                                id="user_checkbox_{{ $member->id }}"
+                                                @change="toggleAssigned({{ $member->id }}, $event.target.checked)"
+                                                {{ in_array($member->id, $initialAssignedIds) ? 'checked' : '' }}
+                                                class="user-checkbox accent-violet-600 w-5 h-5 rounded-lg border-gray-300 dark:border-gray-600 focus:ring-violet-500/20 shrink-0">
+                                            <div class="flex flex-col min-w-0">
+                                                <span class="text-sm font-bold text-gray-700 dark:text-gray-200 truncate group-hover:text-gray-900 transition-colors leading-tight">{{ $member->name }}</span>
+                                                <span class="text-[10px] text-gray-500 truncate">{{ $member->email }}</span>
+                                            </div>
+                                        </label>
+                                        @if($isAgreementEdit)
+                                            @if($memberAlreadySigned)
+                                                <input type="hidden" name="metadata[signer_user_ids][]" value="{{ $member->id }}">
+                                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/50 shrink-0">
+                                                    ✓ Firmado
+                                                </span>
+                                            @else
+                                                <label x-show="assignedIds.includes({{ $member->id }})" x-cloak
+                                                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer border shrink-0 transition-all"
+                                                       :class="signerIds.includes({{ $member->id }})
+                                                            ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-700/50'
+                                                            : 'bg-gray-100 dark:bg-gray-700/60 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-600'">
+                                                    <input type="checkbox"
+                                                           name="metadata[signer_user_ids][]"
+                                                           value="{{ $member->id }}"
+                                                           :checked="signerIds.includes({{ $member->id }})"
+                                                           @change="toggleSigner({{ $member->id }}, $event.target.checked)"
+                                                           class="accent-indigo-600 w-3.5 h-3.5 rounded">
+                                                    <span x-text="signerIds.includes({{ $member->id }}) ? 'Debe firmar' : 'Sin firma'"></span>
+                                                </label>
+                                            @endif
+                                        @endif
+                                    </div>
                                 @endforeach
                             </div>
                         </div>

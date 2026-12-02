@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Microsite;
 
 use App\Http\Controllers\Controller;
 use App\Models\Microsite;
+use App\Models\MicrositeFolder;
 use App\Models\Team;
 use Illuminate\Http\Request;
 use App\Http\Requests\Microsite\StoreMicrositeRequest;
@@ -35,7 +36,7 @@ class MicrositeController extends Controller
      * @param Team $team
      * @return \Illuminate\View\View
      */
-    public function index(Team $team)
+    public function index(Request $request, Team $team)
     {
         $user = auth()->user();
         
@@ -44,12 +45,46 @@ class MicrositeController extends Controller
             abort(403, 'No tienes permiso para gestionar micrositios.');
         }
 
-        $microsites = Microsite::where('team_id', $team->id)
-            ->where('user_id', $user->id)
-            ->latest()
-            ->paginate(15);
+        $selectedFolder = $request->query('folder');
+        $groupByFolder = $request->boolean('group');
 
-        return view('microsites.index', compact('team', 'microsites'));
+        $folders = MicrositeFolder::where('team_id', $team->id)
+            ->withCount(['microsites as user_microsites_count' => function ($q) use ($user) {
+                $q->where('user_id', $user->id);
+            }])
+            ->orderBy('name')
+            ->get();
+
+        $query = Microsite::where('team_id', $team->id)
+            ->where('user_id', $user->id)
+            ->with('folder');
+
+        if ($selectedFolder === 'none') {
+            $query->whereNull('folder_id');
+        } elseif (!empty($selectedFolder) && is_numeric($selectedFolder)) {
+            $query->where('folder_id', (int) $selectedFolder);
+        }
+
+        $totalCount = Microsite::where('team_id', $team->id)
+            ->where('user_id', $user->id)
+            ->count();
+
+        $unfiledCount = Microsite::where('team_id', $team->id)
+            ->where('user_id', $user->id)
+            ->whereNull('folder_id')
+            ->count();
+
+        $microsites = $query->latest()->paginate($groupByFolder ? 60 : 15)->withQueryString();
+
+        return view('microsites.index', compact(
+            'team',
+            'microsites',
+            'folders',
+            'selectedFolder',
+            'groupByFolder',
+            'totalCount',
+            'unfiledCount'
+        ));
     }
 
     /**
@@ -67,7 +102,9 @@ class MicrositeController extends Controller
             abort(403, 'No tienes permiso para gestionar micrositios.');
         }
 
-        return view('microsites.create', compact('team'));
+        $folders = MicrositeFolder::where('team_id', $team->id)->orderBy('name')->get();
+
+        return view('microsites.create', compact('team', 'folders'));
     }
 
     /**
@@ -110,9 +147,10 @@ class MicrositeController extends Controller
             abort(403);
         }
 
-        $microsite->load('images');
+        $microsite->load(['images', 'folder']);
+        $folders = MicrositeFolder::where('team_id', $team->id)->orderBy('name')->get();
 
-        return view('microsites.edit', compact('team', 'microsite'));
+        return view('microsites.edit', compact('team', 'microsite', 'folders'));
     }
 
     /**

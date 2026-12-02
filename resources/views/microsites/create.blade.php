@@ -71,6 +71,10 @@
                         </div>
 
                         <div>
+                            @include('microsites.partials.folder-selector')
+                        </div>
+
+                        <div>
                             <label class="relative inline-flex items-center cursor-pointer mt-6">
                                 <input type="hidden" name="is_published" value="0">
                                 <input type="checkbox" name="is_published" value="1" class="sr-only peer" {{ old('is_published', false) ? 'checked' : '' }}>
@@ -137,25 +141,12 @@
                                     {{ __('Custom CSS Styles') }}
                                     <span class="px-2 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded text-[10px] uppercase font-black">CSS</span>
                                 </label>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button"
-                                            onclick="formatCodeMirrorEditor('css')"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-pink-600 dark:hover:text-pink-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer"
-                                            title="{{ __('Auto-indentar código CSS') }}">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h10M4 18h16"/></svg>
-                                        <span>{{ __('Auto-indentar') }}</span>
-                                    </button>
-                                    <button type="button"
-                                            onclick="toggleCodeMirrorFullscreen('css')"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-pink-600 dark:hover:text-pink-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer"
-                                            title="{{ __('Pantalla completa (F11)') }}">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
-                                        <span>{{ __('Pantalla completa') }}</span>
-                                    </button>
-                                </div>
                             </div>
-                            <textarea name="css_content" id="css_content" rows="6" placeholder="body { background-color: #f3f4f6; }&#10;.mi-clase { color: pink; }"
-                                class="w-full bg-[#1e1e1e] border border-gray-700 rounded-xl px-4 py-3 text-gray-300 focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 transition-colors font-mono text-sm shadow-inner resize-y">{{ old('css_content') }}</textarea>
+                            <div id="cm-shell-css" class="cm-editor-shell cm-css-wrapper">
+                                @include('microsites.partials.code-editor-toolbar', ['type' => 'css'])
+                                <textarea name="css_content" id="css_content" rows="6" data-no-fullscreen data-code-editor placeholder="body { background-color: #f3f4f6; }&#10;.mi-clase { color: pink; }"
+                                    class="w-full bg-[#1e1e1e] border-0 px-4 py-3 text-gray-300 focus:outline-none font-mono text-sm resize-y">{{ old('css_content') }}</textarea>
+                            </div>
                             <p class="text-xs text-gray-500 mt-1">{{ __('It will be automatically wrapped in <style> tags. Do not use Javascript, it will be removed.') }}</p>
                         </div>
 
@@ -165,25 +156,12 @@
                                     {{ __('Page Content') }} <span class="text-pink-500">*</span>
                                     <span class="px-2 py-0.5 bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 rounded text-[10px] uppercase font-black">HTML</span>
                                 </label>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button"
-                                            onclick="formatCodeMirrorEditor('html')"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-pink-600 dark:hover:text-pink-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer"
-                                            title="{{ __('Auto-indentar código HTML') }}">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h10M4 18h16"/></svg>
-                                        <span>{{ __('Auto-indentar') }}</span>
-                                    </button>
-                                    <button type="button"
-                                            onclick="toggleCodeMirrorFullscreen('html')"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-pink-600 dark:hover:text-pink-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors cursor-pointer"
-                                            title="{{ __('Pantalla completa (F11)') }}">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
-                                        <span>{{ __('Pantalla completa') }}</span>
-                                    </button>
-                                </div>
                             </div>
-                            <textarea name="html_content" id="html_content" rows="15" required placeholder="&lt;div class=&quot;max-w-2xl mx-auto p-4&quot;&gt;&#10;  &lt;h1 class=&quot;text-3xl font-bold&quot;&gt;¡Hola Mundo!&lt;/h1&gt;&#10;  &lt;p&gt;Este es mi nuevo micrositio.&lt;/p&gt;&#10;&lt;/div&gt;"
-                                class="w-full bg-[#1e1e1e] border border-gray-700 rounded-xl px-4 py-3 text-gray-300 focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 transition-colors font-mono text-sm shadow-inner resize-y">{{ old('html_content') }}</textarea>
+                            <div id="cm-shell-html" class="cm-editor-shell cm-html-wrapper">
+                                @include('microsites.partials.code-editor-toolbar', ['type' => 'html'])
+                                <textarea name="html_content" id="html_content" rows="15" required data-no-fullscreen data-code-editor placeholder="&lt;div class=&quot;max-w-2xl mx-auto p-4&quot;&gt;&#10;  &lt;h1 class=&quot;text-3xl font-bold&quot;&gt;¡Hola Mundo!&lt;/h1&gt;&#10;  &lt;p&gt;Este es mi nuevo micrositio.&lt;/p&gt;&#10;&lt;/div&gt;"
+                                    class="w-full bg-[#1e1e1e] border-0 px-4 py-3 text-gray-300 focus:outline-none font-mono text-sm resize-y">{{ old('html_content') }}</textarea>
+                            </div>
                             <p class="text-xs text-gray-500 mt-1">{{ __('You can use standard HTML and Tailwind CSS classes as needed. Code will be rendered exactly as written.') }}</p>
                         </div>
                     </div>

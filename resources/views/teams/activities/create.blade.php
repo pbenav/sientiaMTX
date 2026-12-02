@@ -819,9 +819,31 @@
                 <!-- Assigned To -->
                 <!-- Assigned To -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8" x-data="{
+                    isAgreement: @js($type === 'agreement'),
+                    assignedIds: @js(array_map('intval', old('assigned_to', []))),
+                    signerIds: @js(array_map('intval', old('metadata.signer_user_ids', old('assigned_to', [])))),
+                    toggleAssigned(id, checked) {
+                        id = Number(id);
+                        if (checked) {
+                            if (!this.assignedIds.includes(id)) this.assignedIds.push(id);
+                            if (this.isAgreement && !this.signerIds.includes(id)) this.signerIds.push(id);
+                        } else {
+                            this.assignedIds = this.assignedIds.filter(i => i !== id);
+                            this.signerIds = this.signerIds.filter(i => i !== id);
+                        }
+                    },
+                    toggleSigner(id, checked) {
+                        id = Number(id);
+                        if (checked) {
+                            if (!this.signerIds.includes(id)) this.signerIds.push(id);
+                        } else {
+                            this.signerIds = this.signerIds.filter(i => i !== id);
+                        }
+                    },
                     selectAll(status) {
                         document.querySelectorAll('.user-checkbox').forEach(cb => {
                             cb.checked = status;
+                            this.toggleAssigned(cb.value, status);
                             cb.dispatchEvent(new Event('change', { bubbles: true }));
                         });
                     },
@@ -833,6 +855,7 @@
                                 const userCb = document.getElementById('user_checkbox_' + id);
                                 if (userCb) {
                                     userCb.checked = isChecked;
+                                    this.toggleAssigned(id, isChecked);
                                     userCb.dispatchEvent(new Event('change', { bubbles: true }));
                                 }
                             });
@@ -841,6 +864,9 @@
                         }
                     }
                 }">
+                    @if($type === 'agreement')
+                        <input type="hidden" name="metadata[signer_selection_configured]" value="1">
+                    @endif
                     @if ($members->count() > 0)
                         <div class="space-y-3">
                             <div class="flex items-center justify-between">
@@ -860,18 +886,41 @@
                                     </button>
                                 </div>
                             </div>
+                            @if($type === 'agreement')
+                                <p class="text-[11px] text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/30 rounded-xl px-3 py-2">
+                                    Marca <strong>«Debe firmar»</strong> solo en los miembros asignados cuya firma sea obligatoria en este acuerdo.
+                                </p>
+                            @endif
                             <div class="bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 space-y-2.5 max-h-80 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
                                 @foreach ($members as $user)
-                                    <label class="flex items-center gap-3 p-2 rounded-xl hover:bg-white dark:hover:bg-gray-800 cursor-pointer group transition-all border border-transparent hover:border-gray-100 dark:hover:border-gray-700 shadow-sm hover:shadow-md">
-                                        <input type="checkbox" name="assigned_to[]" value="{{ $user->id }}"
-                                            id="user_checkbox_{{ $user->id }}"
-                                            {{ in_array($user->id, old('assigned_to', [])) ? 'checked' : '' }}
-                                            class="user-checkbox accent-violet-600 w-5 h-5 rounded-lg border-gray-300 dark:border-gray-600 focus:ring-violet-500/20 transition-all">
-                                        <div class="flex flex-col min-w-0">
-                                            <span class="text-sm font-bold text-gray-700 dark:text-gray-200 leading-tight group-hover:text-gray-900 dark:group-hover:text-white transition-colors truncate">{{ $user->name }}</span>
-                                            <span class="text-[10px] text-gray-500 dark:text-gray-400 truncate">{{ $user->email }}</span>
-                                        </div>
-                                    </label>
+                                    <div class="flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-white dark:hover:bg-gray-800 group transition-all border border-transparent hover:border-gray-100 dark:hover:border-gray-700 shadow-sm hover:shadow-md">
+                                        <label class="flex items-center gap-3 cursor-pointer min-w-0 flex-1">
+                                            <input type="checkbox" name="assigned_to[]" value="{{ $user->id }}"
+                                                id="user_checkbox_{{ $user->id }}"
+                                                @change="toggleAssigned({{ $user->id }}, $event.target.checked)"
+                                                {{ in_array($user->id, old('assigned_to', [])) ? 'checked' : '' }}
+                                                class="user-checkbox accent-violet-600 w-5 h-5 rounded-lg border-gray-300 dark:border-gray-600 focus:ring-violet-500/20 transition-all shrink-0">
+                                            <div class="flex flex-col min-w-0">
+                                                <span class="text-sm font-bold text-gray-700 dark:text-gray-200 leading-tight group-hover:text-gray-900 dark:group-hover:text-white transition-colors truncate">{{ $user->name }}</span>
+                                                <span class="text-[10px] text-gray-500 dark:text-gray-400 truncate">{{ $user->email }}</span>
+                                            </div>
+                                        </label>
+                                        @if($type === 'agreement')
+                                            <label x-show="assignedIds.includes({{ $user->id }})" x-cloak
+                                                   class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer border shrink-0 transition-all"
+                                                   :class="signerIds.includes({{ $user->id }})
+                                                        ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-700/50'
+                                                        : 'bg-gray-100 dark:bg-gray-700/60 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-600'">
+                                                <input type="checkbox"
+                                                       name="metadata[signer_user_ids][]"
+                                                       value="{{ $user->id }}"
+                                                       :checked="signerIds.includes({{ $user->id }})"
+                                                       @change="toggleSigner({{ $user->id }}, $event.target.checked)"
+                                                       class="accent-indigo-600 w-3.5 h-3.5 rounded">
+                                                <span x-text="signerIds.includes({{ $user->id }}) ? 'Debe firmar' : 'Sin firma'"></span>
+                                            </label>
+                                        @endif
+                                    </div>
                                 @endforeach
                             </div>
                         </div>

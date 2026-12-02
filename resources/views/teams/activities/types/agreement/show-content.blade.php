@@ -248,15 +248,90 @@
 @php
     $memberSignatures = $meta['member_signatures'] ?? [];
     $currentUserId    = auth()->id();
+    $allAssignedInternal = $activity->assignedTo;
+    foreach ($activity->assignedGroups as $grp) {
+        $allAssignedInternal = $allAssignedInternal->merge($grp->users);
+    }
+    $allAssignedInternal = $allAssignedInternal->unique('id')->values();
+    $signerUserIdsMap = collect($memberSignatures)->pluck('user_id')->map(fn($id) => (int) $id)->all();
+    $signedUserIdsMap = collect($memberSignatures)->filter(fn($s) => !empty($s['signed_at']))->pluck('user_id')->map(fn($id) => (int) $id)->all();
+    $nonSigningAssigned = $allAssignedInternal->filter(fn($u) => !in_array((int) $u->id, $signerUserIdsMap, true))->values();
+    $canManageSigners = auth()->check() && auth()->user()->can('update', $activity);
 @endphp
-@if(!empty($memberSignatures))
-<div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 shadow-sm">
-    <h3 class="text-xs font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-1.5">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-        </svg>
-        Firmantes Internos
-    </h3>
+@if(!empty($memberSignatures) || $allAssignedInternal->isNotEmpty())
+<div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 shadow-sm" x-data="{ managingSigners: false }">
+    <div class="flex items-center justify-between gap-3 mb-4">
+        <h3 class="text-xs font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            Firmantes Internos
+            <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300">
+                {{ count($memberSignatures) }}/{{ $allAssignedInternal->count() }}
+            </span>
+        </h3>
+        @if($canManageSigners && $allAssignedInternal->isNotEmpty())
+            <button type="button"
+                @click="managingSigners = !managingSigners"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all
+                    bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/40">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                </svg>
+                <span x-text="managingSigners ? 'Cerrar' : 'Elegir firmantes'"></span>
+            </button>
+        @endif
+    </div>
+
+    @if($canManageSigners && $allAssignedInternal->isNotEmpty())
+        <form x-show="managingSigners" x-cloak method="POST"
+              action="{{ route('agreements.signature.update-signers', ['team' => $team->id, 'activity' => $activity->id]) }}"
+              class="mb-4 p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/40 space-y-3">
+            @csrf
+            @method('PATCH')
+            <p class="text-xs text-gray-600 dark:text-gray-300">
+                Selecciona qué miembros asignados deben firmar este acuerdo. Los usuarios no marcados seguirán asignados a la actividad solo para seguimiento.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                @foreach($allAssignedInternal as $assignedUser)
+                    @php
+                        $uid = (int) $assignedUser->id;
+                        $isSigner = in_array($uid, $signerUserIdsMap, true);
+                        $hasSigned = in_array($uid, $signedUserIdsMap, true);
+                    @endphp
+                    <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all
+                        {{ $hasSigned
+                            ? 'bg-emerald-50/70 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800/40 cursor-not-allowed'
+                            : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 hover:border-indigo-300 cursor-pointer' }}">
+                        <span class="flex items-center gap-2.5 min-w-0">
+                            @if($hasSigned)
+                                <input type="hidden" name="signer_user_ids[]" value="{{ $uid }}">
+                                <input type="checkbox" checked disabled class="w-4 h-4 rounded accent-emerald-600">
+                            @else
+                                <input type="checkbox" name="signer_user_ids[]" value="{{ $uid }}" {{ $isSigner ? 'checked' : '' }} class="w-4 h-4 rounded accent-indigo-600">
+                            @endif
+                            <span class="text-xs font-bold text-gray-800 dark:text-gray-200 truncate">{{ $assignedUser->name }}</span>
+                        </span>
+                        @if($hasSigned)
+                            <span class="shrink-0 text-[9px] font-black uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Ya firmó</span>
+                        @endif
+                    </label>
+                @endforeach
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" @click="managingSigners = false"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-gray-700 dark:text-gray-400">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        class="px-3.5 py-1.5 rounded-lg text-xs font-black bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-all">
+                    Guardar firmantes
+                </button>
+            </div>
+        </form>
+    @endif
+
+    @if(!empty($memberSignatures))
     <div class="space-y-3">
         @foreach($memberSignatures as $sig)
         @php
@@ -314,6 +389,24 @@
         </div>
         @endforeach
     </div>
+    @else
+        <p class="text-xs text-gray-500 dark:text-gray-400 italic">
+            Ningún miembro interno asignado tiene requerida la firma de este acuerdo.
+        </p>
+    @endif
+
+    @if($nonSigningAssigned->isNotEmpty())
+        <div class="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] font-black uppercase tracking-wider text-gray-400 dark:text-gray-500 mr-1">
+                Asignados sin requisito de firma:
+            </span>
+            @foreach($nonSigningAssigned as $nsUser)
+                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
+                    {{ $nsUser->name }}
+                </span>
+            @endforeach
+        </div>
+    @endif
 </div>
 @endif
 

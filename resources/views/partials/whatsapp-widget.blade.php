@@ -299,9 +299,10 @@
                 </div>
 
                 <div class="relative flex-1">
-                    <textarea x-ref="chatInput" x-model="newMessage" 
+                    <textarea x-ref="chatInput" x-model="newMessage" data-no-fullscreen
                            @paste="handlePaste($event)"
                            @keydown.enter="if(!$event.shiftKey) { $event.preventDefault(); send(); }"
+                           @keydown.escape="if(editingId) { $event.preventDefault(); $event.stopPropagation(); cancelEdit(); }"
                            rows="2"
                            :placeholder="isRecording ? '{{ __('Recording audio...') }}' : (editingId ? '{{ __('Editing message...') }}' : '{{ __('Write a message...') }}')"
                            :disabled="!teamId || isRecording"
@@ -376,9 +377,12 @@
             style="touch-action: none;">
         <div class="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-gray-950 shadow-sm" x-show="unread > 0" x-text="unread" x-cloak></div>
         
-        <!-- Icono de edición (indicador) -->
-        <div x-show="editingId" class="absolute -top-1 -left-1 w-5 h-5 bg-amber-500 text-white rounded-full flex items-center justify-center border-2 border-white dark:border-gray-950 shadow-sm animate-pulse" x-cloak>
+        <!-- Icono de edición / borrador (indicador) -->
+        <div x-show="editingId" class="absolute -top-1 -left-1 w-5 h-5 bg-amber-500 text-white rounded-full flex items-center justify-center border-2 border-white dark:border-gray-950 shadow-sm animate-pulse" title="Editando mensaje" x-cloak>
             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div x-show="!open && !editingId && newMessage && newMessage.trim().length > 0" class="absolute -top-1 -left-1 w-5 h-5 bg-emerald-500 text-white rounded-full flex items-center justify-center border-2 border-white dark:border-gray-950 shadow-sm" title="Borrador guardado sin enviar" x-cloak>
+            <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         
         <svg x-show="!open" x-transition class="w-6 h-6 sm:w-7 sm:h-7 text-white" viewBox="0 0 24 24" fill="currentColor">
@@ -608,12 +612,60 @@
                 }
             },
 
+            draftStorageKey() {
+                const uid = {{ auth()->id() ?? 0 }};
+                return `sientia_whatsapp_draft_u${uid}_t${this.teamId || 'global'}`;
+            },
+            saveDraft() {
+                if (!this.teamId || this.editingId) return;
+                try {
+                    const key = this.draftStorageKey();
+                    const text = this.newMessage || '';
+                    if (text.length > 0 || this.replyToId) {
+                        localStorage.setItem(key, JSON.stringify({
+                            text,
+                            replyToId: this.replyToId,
+                            replyToText: this.replyToText
+                        }));
+                    } else {
+                        localStorage.removeItem(key);
+                    }
+                } catch (e) {}
+            },
+            loadDraft() {
+                if (!this.teamId) return;
+                try {
+                    const raw = localStorage.getItem(this.draftStorageKey());
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        if (typeof parsed.text === 'string' && parsed.text.length > 0) {
+                            this.newMessage = parsed.text;
+                        }
+                        if (parsed.replyToId) {
+                            this.replyToId = parsed.replyToId;
+                            this.replyToText = parsed.replyToText || null;
+                        }
+                    } else if (typeof raw === 'string' && raw.length > 0) {
+                        this.newMessage = raw;
+                    }
+                } catch (e) {}
+            },
+            clearDraft() {
+                try {
+                    localStorage.removeItem(this.draftStorageKey());
+                } catch (e) {}
+            },
             initChat() {
                 if (!this.teamId) {
                     this.messages = [{ id: 1, text: '⚠️ Entra en el panel de un equipo concreto para usar el chat de WhatsApp.', author: 'SientiaBot', from_me: false, time: 'Sistema' }];
                     this.canLoadMore = false;
                     return;
                 }
+
+                this.loadDraft();
+                this.$watch('newMessage', () => this.saveDraft());
+                this.$watch('replyToId', () => this.saveDraft());
                 
                 this.refreshMessages(true);
                 setInterval(() => this.refreshMessages(), 12000); // Polling cada 12s
@@ -700,13 +752,18 @@
                 }
             },
             startEdit(msg) {
+                if (!this.editingId) {
+                    this.saveDraft();
+                }
                 this.editingId = msg.id;
                 this.newMessage = msg.text;
                 this.$refs.chatInput.focus();
             },
             cancelEdit() {
+                if (!this.editingId) return;
                 this.editingId = null;
                 this.newMessage = '';
+                this.loadDraft();
             },
             setReply(msg) {
                 this.replyToId = msg.id;
@@ -774,6 +831,7 @@
                         this.voicePreviewUrl = null;
                         this.replyToId = null;
                         this.replyToText = null;
+                        this.clearDraft();
                         this.refreshMessages();
                     } else {
                         const errorData = await response.json();
@@ -805,6 +863,7 @@
                 
                 this.editingId = null;
                 this.newMessage = '';
+                this.loadDraft();
 
                 try {
                     const url = '{{ route("whatsapp.chat.update", ":id") }}'.replace(':id', id);

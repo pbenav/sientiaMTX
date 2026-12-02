@@ -109,6 +109,11 @@ Route::middleware('auth')->patch('agreements/signature/{team}/{activity}/source'
     ->name('agreements.signature.update-source')
     ->withoutScopedBindings();
 
+// Configurar qué usuarios asignados deben firmar el acuerdo
+Route::middleware('auth')->patch('agreements/signature/{team}/{activity}/signers', [\App\Http\Controllers\AgreementSignatureController::class, 'updateSigners'])
+    ->name('agreements.signature.update-signers')
+    ->withoutScopedBindings();
+
 // Descarga del recibo oficial de firma del acuerdo (CSV + SHA-256)
 Route::middleware('auth')->get('agreements/signature/{team}/{activity}/receipt', [\App\Http\Controllers\AgreementSignatureController::class, 'downloadReceipt'])
     ->name('agreements.signature.receipt')
@@ -426,6 +431,11 @@ Route::middleware('auth')->group(function () {
 
     // Micrositios (Backoffice)
     Route::resource('teams.microsites', MicrositeController::class)->except(['show']);
+    Route::prefix('teams/{team}/microsite-folders')->name('teams.microsites.folders.')->group(function () {
+        Route::post('/', [\App\Http\Controllers\Microsite\MicrositeFolderController::class, 'store'])->name('store');
+        Route::patch('/{folder}', [\App\Http\Controllers\Microsite\MicrositeFolderController::class, 'update'])->name('update');
+        Route::delete('/{folder}', [\App\Http\Controllers\Microsite\MicrositeFolderController::class, 'destroy'])->name('destroy');
+    });
     Route::prefix('teams/{team}/microsites/{microsite}/images')->name('teams.microsites.images.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Microsite\MicrositeImageController::class, 'index'])->name('index');
         Route::post('/', [\App\Http\Controllers\Microsite\MicrositeImageController::class, 'store'])->name('store');

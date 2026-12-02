@@ -66,6 +66,7 @@ class Microsite extends Model
     protected $fillable = [
         'team_id',
         'user_id',
+        'folder_id',
         'title',
         'slug',
         'html_content',
@@ -105,6 +106,16 @@ class Microsite extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Carpeta temática opcional a la que pertenece el micrositio.
+     *
+     * @return BelongsTo<MicrositeFolder, $this>
+     */
+    public function folder(): BelongsTo
+    {
+        return $this->belongsTo(MicrositeFolder::class, 'folder_id');
     }
 
     /**

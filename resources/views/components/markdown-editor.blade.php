@@ -319,11 +319,12 @@
 
     <div @click.outside="cancelMention()"
          @keyup.escape.window="if(isFullscreen) toggleFullscreen(); else cancelMention()"
-         class="relative flex flex-col w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all focus-within:ring-2 focus-within:ring-violet-500/20 focus-within:border-violet-500/50"
+         class="flex flex-col w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all focus-within:ring-2 focus-within:ring-violet-500/20 focus-within:border-violet-500/50"
          :class="[
             uploading ? 'opacity-70 pointer-events-none' : '',
-            isFullscreen ? 'fixed inset-0 z-[99999] rounded-none border-none p-4 sm:p-8 flex flex-col h-screen max-h-screen' : 'rounded-[2rem]'
-         ]">
+            isFullscreen ? 'fixed inset-0 z-[999999] rounded-none border-none p-4 sm:p-8 flex flex-col h-screen max-h-screen' : 'relative rounded-[2rem]'
+         ]"
+         :style="isFullscreen ? 'position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 999999;' : ''">
         
         <!-- Mention Dropdown (Now placed here to be relative to the entire component but absolute positioned) -->
         <template x-if="mentioning && hasJustTypedAt && filteredMentions.length > 0">

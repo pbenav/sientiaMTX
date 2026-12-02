@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Microsite;
 
 use App\Http\Controllers\Controller;
 use App\Models\Microsite;
+use App\Models\MicrositeFolder;
+use App\Models\Team;
 use App\Services\Microsite\MicrositeContentService;
 use Illuminate\Http\Request;
 
@@ -32,35 +34,83 @@ class PublicMicrositeController extends Controller
      */
     public function directory(Request $request)
     {
-        // El mapa y listado de todos los micrositios públicos
-        $query = Microsite::where('is_published', true)
-            ->whereHas('team', function ($q) {
-                // Solo equipos que tengan habilitado los micrositios
-                $q->where('settings->microsites_enabled', true);
-            })
-            ->with(['team', 'user']);
+        $selectedFolder = $request->query('folder');
+        $selectedTeam   = $request->query('team');
+        $groupBy        = in_array($request->query('group'), ['folder', 'team', 'user'], true)
+            ? $request->query('group')
+            : 'none';
 
-        if ($request->filled('q')) {
-            $search = $request->q;
-            $query->where(function ($sub) use ($search) {
-                $sub->where('title', 'like', '%' . $search . '%')
-                    ->orWhere('city', 'like', '%' . $search . '%');
-            });
-        }
+        $baseFilter = function ($query) use ($request, $selectedFolder, $selectedTeam) {
+            $query->where('is_published', true)
+                ->whereHas('team', function ($q) {
+                    $q->where('settings->microsites_enabled', true);
+                });
 
-        $microsites = $query->latest()->paginate(20);
+            if ($request->filled('q')) {
+                $search = trim($request->q);
+                $query->where(function ($sub) use ($search) {
+                    $sub->where('title', 'like', '%' . $search . '%')
+                        ->orWhere('city', 'like', '%' . $search . '%')
+                        ->orWhereHas('folder', fn ($fq) => $fq->where('name', 'like', '%' . $search . '%'))
+                        ->orWhereHas('team', fn ($tq) => $tq->where('name', 'like', '%' . $search . '%'))
+                        ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', '%' . $search . '%'));
+                });
+            }
 
-        // Micrositios con coordenadas para el mapa
-        $mapMicrosites = Microsite::where('is_published', true)
+            if ($selectedFolder === 'none') {
+                $query->whereNull('folder_id');
+            } elseif (!empty($selectedFolder) && is_numeric($selectedFolder)) {
+                $query->where('folder_id', (int) $selectedFolder);
+            }
+
+            if (!empty($selectedTeam) && is_numeric($selectedTeam)) {
+                $query->where('team_id', (int) $selectedTeam);
+            }
+        };
+
+        $query = Microsite::query()->with(['team', 'user', 'folder']);
+        $baseFilter($query);
+
+        $microsites = $query->latest()->paginate($groupBy !== 'none' ? 60 : 24)->withQueryString();
+
+        // Micrositios con coordenadas para el mapa (respetando los filtros activos)
+        $mapQuery = Microsite::query()
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
-            ->whereHas('team', function ($q) {
-                $q->where('settings->microsites_enabled', true);
+            ->with(['team', 'folder']);
+        $baseFilter($mapQuery);
+        $mapMicrosites = $mapQuery->get();
+
+        // Carpetas temáticas públicas con al menos 1 micrositio publicado
+        $folders = MicrositeFolder::query()
+            ->whereHas('microsites', function ($q) {
+                $q->where('is_published', true)
+                    ->whereHas('team', fn ($tq) => $tq->where('settings->microsites_enabled', true));
             })
-            ->with('team')
+            ->with('team:id,name')
+            ->withCount(['microsites as published_microsites_count' => function ($q) {
+                $q->where('is_published', true)
+                    ->whereHas('team', fn ($tq) => $tq->where('settings->microsites_enabled', true));
+            }])
+            ->orderBy('name')
             ->get();
 
-        return view('microsites.public.directory', compact('microsites', 'mapMicrosites'));
+        // Equipos con al menos 1 micrositio publicado
+        $teams = Team::query()
+            ->where('settings->microsites_enabled', true)
+            ->whereHas('microsites', fn ($q) => $q->where('is_published', true))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        return view('microsites.public.directory', compact(
+            'microsites',
+            'mapMicrosites',
+            'folders',
+            'teams',
+            'selectedFolder',
+            'selectedTeam',
+            'groupBy'
+        ));
     }
 
     /**

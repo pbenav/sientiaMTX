@@ -1019,6 +1019,15 @@ class ActivityService
             $base['guests'] = [];
         }
 
+        // Selección explícita de firmantes internos en acuerdos
+        if ($type === 'agreement' && !empty($base['signer_selection_configured'])) {
+            $base['signer_selection_configured'] = true;
+            $rawSigners = $base['signer_user_ids'] ?? [];
+            $base['signer_user_ids'] = is_array($rawSigners)
+                ? array_values(array_unique(array_map('intval', array_filter($rawSigners, fn($v) => $v !== null && $v !== ''))))
+                : [];
+        }
+
         return array_merge($base, $specifics);
     }
 
@@ -1119,7 +1128,7 @@ class ActivityService
             $metadata['guests'] = $guests;
         }
 
-        // ── Firmantes INTERNOS (miembros asignados) — solo en decision ───────
+        // ── Firmantes INTERNOS (miembros asignados) — solo en agreement ──────
         if ($activity->type === 'agreement') {
             // Forzamos la recarga para ignorar caché y traemos también los grupos
             $activity->load(['assignedTo', 'assignedGroups.users']);
@@ -1128,37 +1137,79 @@ class ActivityService
             foreach ($activity->assignedGroups as $group) {
                 $assignedUsers = $assignedUsers->merge($group->users);
             }
-            $assignedUsers = $assignedUsers->unique('id');
+            $assignedUsers = $assignedUsers->unique('id')->values();
+            $assignedUserIdList = $assignedUsers->pluck('id')->map(fn($id) => (int) $id)->all();
 
-            if ($assignedUsers->isNotEmpty()) {
-                $memberSignatures = $metadata['member_signatures'] ?? [];
-                $existingUserIds  = collect($memberSignatures)->pluck('user_id')->map(fn($id) => (int)$id)->toArray();
+            $selectionConfigured = !empty($metadata['signer_selection_configured']);
+            $allowedSignerIds = $selectionConfigured
+                ? array_values(array_intersect(
+                    array_map('intval', is_array($metadata['signer_user_ids'] ?? null) ? $metadata['signer_user_ids'] : []),
+                    $assignedUserIdList
+                ))
+                : $assignedUserIdList;
 
-                foreach ($assignedUsers as $user) {
-                    if (in_array($user->id, $existingUserIds)) {
-                        // Ya está registrado (puede tener ya su firma); no duplicar
-                        continue;
+            $memberSignatures = $metadata['member_signatures'] ?? [];
+
+            // Si se ha configurado explícitamente quién debe firmar, eliminar firmantes no firmados que ya no estén seleccionados
+            if ($selectionConfigured) {
+                $filteredSignatures = [];
+                foreach ($memberSignatures as $sig) {
+                    $uid = (int) ($sig['user_id'] ?? 0);
+                    $alreadySigned = !empty($sig['signed_at']);
+                    if ($alreadySigned || in_array($uid, $allowedSignerIds, true)) {
+                        $filteredSignatures[] = $sig;
+                    } else {
+                        $modified = true;
                     }
+                }
+                $memberSignatures = $filteredSignatures;
 
-                    // Añadir al registro de firmas internas
-                    $memberSignatures[] = [
-                        'user_id'         => $user->id,
-                        'name'            => $user->name,
-                        'signed_at'       => null,
-                        'notified_at'     => now()->format('Y-m-d H:i:s'),
-                    ];
-
-                    // Notificación interna (push / email / telegram según preferencias del usuario)
-                    try {
-                        $user->notify(new \App\Notifications\SignatureRequestedNotification($activity, auth()->user()));
-                    } catch (\Exception $e) {
-                        \Illuminate\Support\Facades\Log::error("Failed to send SignatureRequestedNotification to user {$user->id}: " . $e->getMessage());
-                    }
-
+                // Mantener signer_user_ids sincronizado (incluyendo siempre quienes ya firmaron)
+                $signedIds = collect($memberSignatures)
+                    ->filter(fn($s) => !empty($s['signed_at']))
+                    ->pluck('user_id')
+                    ->map(fn($id) => (int) $id)
+                    ->all();
+                $normalizedSignerIds = array_values(array_unique(array_merge($allowedSignerIds, $signedIds)));
+                if (($metadata['signer_user_ids'] ?? null) !== $normalizedSignerIds) {
+                    $metadata['signer_user_ids'] = $normalizedSignerIds;
                     $modified = true;
                 }
+            }
 
-                $metadata['member_signatures'] = $memberSignatures;
+            $existingUserIds = collect($memberSignatures)->pluck('user_id')->map(fn($id) => (int) $id)->toArray();
+
+            foreach ($assignedUsers as $user) {
+                if (!in_array((int) $user->id, $allowedSignerIds, true)) {
+                    // Usuario asignado solo para seguimiento / información, no firma
+                    continue;
+                }
+
+                if (in_array((int) $user->id, $existingUserIds, true)) {
+                    // Ya está registrado (puede tener ya su firma); no duplicar
+                    continue;
+                }
+
+                // Añadir al registro de firmas internas
+                $memberSignatures[] = [
+                    'user_id'     => $user->id,
+                    'name'        => $user->name,
+                    'signed_at'   => null,
+                    'notified_at' => now()->format('Y-m-d H:i:s'),
+                ];
+
+                // Notificación interna (push / email / telegram según preferencias del usuario)
+                try {
+                    $user->notify(new \App\Notifications\SignatureRequestedNotification($activity, auth()->user()));
+                } catch (\Exception $e) {
+                    \Illuminate\Support\Facades\Log::error("Failed to send SignatureRequestedNotification to user {$user->id}: " . $e->getMessage());
+                }
+
+                $modified = true;
+            }
+
+            if ($modified || !empty($memberSignatures)) {
+                $metadata['member_signatures'] = array_values($memberSignatures);
             }
         }
 

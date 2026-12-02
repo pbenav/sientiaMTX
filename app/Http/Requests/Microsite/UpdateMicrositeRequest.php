@@ -24,10 +24,13 @@ class UpdateMicrositeRequest extends FormRequest
     public function rules(): array
     {
         $micrositeId = $this->route('microsite') ? $this->route('microsite')->id : null;
+        $teamParam = $this->route('team');
+        $teamId = is_object($teamParam) ? $teamParam->id : $teamParam;
 
         return [
             'title' => 'required|string|max:255',
             'slug' => ['required', 'string', 'max:255', Rule::unique('microsites', 'slug')->ignore($micrositeId)->whereNull('deleted_at')],
+            'folder_id' => ['nullable', 'integer', Rule::exists('microsite_folders', 'id')->where(fn ($q) => $q->where('team_id', $teamId))],
             'html_content' => 'nullable|string',
             'css_content' => 'nullable|string',
             'is_published' => 'boolean',
@@ -44,6 +47,7 @@ class UpdateMicrositeRequest extends FormRequest
     {
         $this->merge([
             'slug' => \Illuminate\Support\Str::slug($this->slug ?: $this->title),
+            'folder_id' => $this->folder_id !== '' ? $this->folder_id : null,
         ]);
     }
 }

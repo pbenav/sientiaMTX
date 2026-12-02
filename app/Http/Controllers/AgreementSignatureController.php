@@ -393,6 +393,91 @@ class AgreementSignatureController extends Controller
     }
 
     /**
+     * Actualiza qué miembros asignados a un acuerdo deben firmarlo.
+     * Nunca elimina firmantes que ya hayan registrado su firma.
+     */
+    public function updateSigners(Request $request, Team $team, Activity $activity)
+    {
+        if ($activity->team_id !== $team->id || $activity->type !== 'agreement') {
+            abort(404);
+        }
+
+        if (auth()->user()->cannot('update', $activity)) {
+            abort(403, 'No tienes permiso para modificar los firmantes de este acuerdo.');
+        }
+
+        $validated = $request->validate([
+            'signer_user_ids'   => 'nullable|array',
+            'signer_user_ids.*' => 'integer',
+        ]);
+
+        $activity->load(['assignedTo', 'assignedGroups.users']);
+        $assignedUsers = $activity->assignedTo;
+        foreach ($activity->assignedGroups as $group) {
+            $assignedUsers = $assignedUsers->merge($group->users);
+        }
+        $assignedUsers = $assignedUsers->unique('id')->values();
+        $assignedUserIdList = $assignedUsers->pluck('id')->map(fn($id) => (int) $id)->all();
+
+        $requestedSignerIds = array_values(array_intersect(
+            array_map('intval', $validated['signer_user_ids'] ?? []),
+            $assignedUserIdList
+        ));
+
+        $meta = $activity->metadata ?? [];
+        $currentSignatures = $meta['member_signatures'] ?? [];
+
+        // Conservar firmantes que ya firmaron y los que siguen seleccionados
+        $updatedSignatures = [];
+        $keptIds = [];
+        foreach ($currentSignatures as $sig) {
+            $uid = (int) ($sig['user_id'] ?? 0);
+            $alreadySigned = !empty($sig['signed_at']);
+            if ($alreadySigned || in_array($uid, $requestedSignerIds, true)) {
+                $updatedSignatures[] = $sig;
+                $keptIds[] = $uid;
+            }
+        }
+
+        // Añadir y notificar a los nuevos firmantes seleccionados
+        $addedCount = 0;
+        foreach ($assignedUsers as $user) {
+            $uid = (int) $user->id;
+            if (!in_array($uid, $requestedSignerIds, true) || in_array($uid, $keptIds, true)) {
+                continue;
+            }
+
+            $updatedSignatures[] = [
+                'user_id'     => $uid,
+                'name'        => $user->name,
+                'signed_at'   => null,
+                'notified_at' => now()->format('Y-m-d H:i:s'),
+            ];
+            $keptIds[] = $uid;
+            $addedCount++;
+
+            try {
+                $user->notify(new \App\Notifications\SignatureRequestedNotification($activity, auth()->user()));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error("Failed to send SignatureRequestedNotification to user {$uid}: " . $e->getMessage());
+            }
+        }
+
+        $meta['signer_selection_configured'] = true;
+        $meta['signer_user_ids'] = array_values(array_unique($keptIds));
+        $meta['member_signatures'] = array_values($updatedSignatures);
+
+        $activity->updateQuietly(['metadata' => $meta]);
+
+        $msg = 'Lista de firmantes internos actualizada correctamente.';
+        if ($addedCount > 0) {
+            $msg .= " Se ha notificado a {$addedCount} nuevo(s) firmante(s).";
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    /**
      * Configura si el acuerdo se firma sobre los términos redactados o directamente sobre PDF(s) adjunto(s).
      */
     public function updateSignatureSource(Request $request, Team $team, Activity $activity)

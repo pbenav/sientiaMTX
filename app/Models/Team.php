@@ -435,6 +435,16 @@ class Team extends Model
      *
      * @return \Illuminate\Database\Eloquent\Collection<int, User>
      */
+    public function microsites(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Microsite::class);
+    }
+
+    public function micrositeFolders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(MicrositeFolder::class);
+    }
+
     public function getActiveMembers()
     {
         return $this->members()
