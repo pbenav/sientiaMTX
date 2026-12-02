@@ -1,15 +1,9 @@
 @php
     $selectedFolderId = old('folder_id', $microsite->folder_id ?? null);
-    $initialFolders = ($folders ?? collect())->map(fn ($f) => [
-        'id' => $f->id,
-        'name' => $f->name,
-        'icon' => $f->icon ?: '📁',
-        'color' => $f->color ?: '#ec4899',
-    ])->values();
+    $uniqueFolders = ($folders ?? collect())->unique('id')->values();
 @endphp
 
 <div x-data="{
-        folders: @js($initialFolders),
         selectedId: @js($selectedFolderId ? (string) $selectedFolderId : ''),
         creating: false,
         saving: false,
@@ -42,14 +36,16 @@
                     this.errorMsg = data.message || 'No se pudo crear la carpeta.';
                     return;
                 }
-                this.folders.push({
-                    id: data.folder.id,
-                    name: data.folder.name,
-                    icon: data.folder.icon || '📁',
-                    color: data.folder.color || '#ec4899'
-                });
-                this.folders.sort((a, b) => a.name.localeCompare(b.name));
-                this.selectedId = String(data.folder.id);
+                const folder = data.folder;
+                const val = String(folder.id);
+                const selectEl = this.$refs.folderSelect;
+                if (selectEl && !Array.from(selectEl.options).some(opt => opt.value === val)) {
+                    const label = `${folder.icon || '📁'} ${folder.name}`;
+                    const opt = new Option(label, val, true, true);
+                    selectEl.add(opt);
+                }
+                this.selectedId = val;
+                if (selectEl) selectEl.value = val;
                 this.newName = '';
                 this.creating = false;
             } catch (e) {
@@ -69,12 +65,14 @@
         </button>
     </div>
 
-    <select name="folder_id" id="folder_id" x-model="selectedId"
+    <select x-ref="folderSelect" name="folder_id" id="folder_id" x-model="selectedId"
         class="w-full bg-gray-50/50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-gray-900 dark:text-white focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 transition-colors text-sm">
         <option value="">— Sin carpeta —</option>
-        <template x-for="f in folders" :key="f.id">
-            <option :value="String(f.id)" x-text="`${f.icon} ${f.name}`" :selected="String(f.id) === String(selectedId)"></option>
-        </template>
+        @foreach($uniqueFolders as $f)
+            <option value="{{ $f->id }}" {{ (string) $selectedFolderId === (string) $f->id ? 'selected' : '' }}>
+                {{ $f->icon ?: '📁' }} {{ $f->name }}
+            </option>
+        @endforeach
     </select>
 
     <div x-show="creating" x-cloak class="mt-3 p-3.5 rounded-2xl bg-pink-50/60 dark:bg-pink-950/20 border border-pink-200/70 dark:border-pink-800/40 space-y-2.5">

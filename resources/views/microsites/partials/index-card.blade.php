@@ -1,32 +1,65 @@
 <div x-show="search === '' || {{ \Illuminate\Support\Js::from(mb_strtolower($microsite->title)) }}.includes(search.toLowerCase()) || {{ \Illuminate\Support\Js::from(mb_strtolower($microsite->slug)) }}.includes(search.toLowerCase()) || {{ \Illuminate\Support\Js::from(mb_strtolower($microsite->folder->name ?? '')) }}.includes(search.toLowerCase())"
-    class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl overflow-hidden shadow-sm hover:shadow-lg transition-all group flex flex-col h-full">
+    data-microsite-card-id="{{ $microsite->id }}"
+    draggable="true"
+    @dragstart="startDrag($event, {{ $microsite->id }}, {{ \Illuminate\Support\Js::from($microsite->title) }})"
+    @dragend="endDrag()"
+    @dragover.prevent="onCardDragOver($event, {{ $microsite->id }})"
+    @dragleave="if (dragOverCard === {{ $microsite->id }}) dragOverCard = null"
+    @drop.prevent="dropOnCard($event, {{ $microsite->id }})"
+    :class="[
+        dragOverCard === {{ $microsite->id }}
+            ? 'ring-2 ring-pink-500 ring-offset-2 dark:ring-offset-gray-950 border-pink-500 scale-[1.01] shadow-xl'
+            : (isSelected({{ $microsite->id }})
+                ? 'ring-2 ring-pink-500 border-pink-400 dark:border-pink-600 bg-pink-50/20 dark:bg-pink-950/15 shadow-md'
+                : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900'),
+        draggingIds.includes({{ $microsite->id }}) ? 'opacity-50 scale-[0.98]' : ''
+    ]"
+    class="border rounded-3xl overflow-hidden shadow-sm hover:shadow-lg transition-all group flex flex-col h-full cursor-grab active:cursor-grabbing relative">
 
     <!-- Header de la tarjeta -->
     <div class="p-6 pb-4 border-b border-gray-100 dark:border-gray-800/60 relative">
-        <!-- Estado -->
-        <div class="absolute top-6 right-6">
-            @if($microsite->is_published)
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-wider rounded-lg border border-emerald-100 dark:border-emerald-500/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    {{ __("Public") }}
+        <!-- Fila superior: Checkbox selección + Grip arrastre + Estado -->
+        <div class="flex items-center justify-between gap-2 mb-4">
+            <div class="flex items-center gap-2.5">
+                <label class="inline-flex items-center cursor-pointer" @click.stop title="Seleccionar micrositio (para mover o eliminar en lote)">
+                    <input type="checkbox"
+                           :checked="isSelected({{ $microsite->id }})"
+                           @change="toggleSelect({{ $microsite->id }})"
+                           class="w-4 h-4 rounded-md border-gray-300 dark:border-gray-600 text-pink-600 accent-pink-600 focus:ring-pink-500/30 cursor-pointer">
+                </label>
+
+                <div class="w-11 h-11 bg-pink-50 dark:bg-pink-500/10 rounded-2xl flex items-center justify-center text-pink-600 dark:text-pink-400 border border-pink-100 dark:border-pink-500/20 shrink-0">
+                    @if($microsite->folder)
+                        <span class="text-xl leading-none">{{ $microsite->folder->icon ?: '📁' }}</span>
+                    @else
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+                        </svg>
+                    @endif
+                </div>
+
+                <span class="text-gray-300 dark:text-gray-600 group-hover:text-pink-400 transition-colors" title="Arrastra sobre una carpeta para mover">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M7 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0 6a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm-1.5 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm9-13.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0 6a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm-1.5 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/>
+                    </svg>
                 </span>
-            @else
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[10px] font-black uppercase tracking-wider rounded-lg border border-gray-200 dark:border-gray-700">
-                    <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
-                    {{ __("Hidden") }}
-                </span>
-            @endif
+            </div>
+
+            <div>
+                @if($microsite->is_published)
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-wider rounded-lg border border-emerald-100 dark:border-emerald-500/20">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        {{ __("Public") }}
+                    </span>
+                @else
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[10px] font-black uppercase tracking-wider rounded-lg border border-gray-200 dark:border-gray-700">
+                        <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
+                        {{ __("Hidden") }}
+                    </span>
+                @endif
+            </div>
         </div>
 
-        <div class="w-12 h-12 bg-pink-50 dark:bg-pink-500/10 rounded-2xl flex items-center justify-center text-pink-600 dark:text-pink-400 mb-4 border border-pink-100 dark:border-pink-500/20">
-            @if($microsite->folder)
-                <span class="text-xl leading-none">{{ $microsite->folder->icon ?: '📁' }}</span>
-            @else
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-                </svg>
-            @endif
-        </div>
         <h3 class="text-lg font-bold text-gray-900 dark:text-white line-clamp-1 mb-1" title="{{ $microsite->title }}">
             {{ $microsite->title }}
         </h3>
@@ -74,7 +107,7 @@
 
     <!-- Acciones -->
     <div class="p-4 border-t border-gray-100 dark:border-gray-800/60 bg-gray-50/50 dark:bg-gray-800/20 flex items-center justify-between">
-        <a href="{{ route('teams.microsites.edit', [$team, $microsite]) }}" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-gray-700 dark:text-gray-300 hover:text-pink-600 dark:hover:text-pink-400 bg-white dark:bg-gray-800 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-xl border border-gray-200 dark:border-gray-700 hover:border-pink-200 dark:hover:border-pink-800 transition-all shadow-sm">
+        <a href="{{ route('teams.microsites.edit', [$team, $microsite]) }}" draggable="false" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-gray-700 dark:text-gray-300 hover:text-pink-600 dark:hover:text-pink-400 bg-white dark:bg-gray-800 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-xl border border-gray-200 dark:border-gray-700 hover:border-pink-200 dark:hover:border-pink-800 transition-all shadow-sm">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
             </svg>
@@ -82,7 +115,7 @@
         </a>
 
         <div class="flex items-center gap-2">
-            <a href="{{ route('public.microsites.show', $microsite->slug) }}" target="_blank" class="p-2 text-gray-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors" title="{{ __("View microsite") }}">
+            <a href="{{ route('public.microsites.show', $microsite->slug) }}" target="_blank" draggable="false" class="p-2 text-gray-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors" title="{{ __("View microsite") }}">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                 </svg>

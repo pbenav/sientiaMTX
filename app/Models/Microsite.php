@@ -67,6 +67,7 @@ class Microsite extends Model
         'team_id',
         'user_id',
         'folder_id',
+        'sort_order',
         'title',
         'slug',
         'html_content',
@@ -86,6 +87,7 @@ class Microsite extends Model
         'latitude' => 'decimal:8',
         'longitude' => 'decimal:8',
         'views' => 'integer',
+        'sort_order' => 'integer',
     ];
 
     /**

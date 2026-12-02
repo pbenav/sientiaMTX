@@ -19,6 +19,11 @@ class MicrositeFolder extends Model
         'description',
         'color',
         'icon',
+        'sort_order',
+    ];
+
+    protected $casts = [
+        'sort_order' => 'integer',
     ];
 
     public function team(): BelongsTo

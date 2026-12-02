@@ -49,14 +49,32 @@ class MicrositeFolderController extends Controller
             'icon'        => 'nullable|string|max:24',
         ]);
 
+        $cleanName = trim($validated['name']);
+        $duplicate = MicrositeFolder::where('team_id', $team->id)
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($cleanName)])
+            ->exists();
+
+        if ($duplicate) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Ya existe una carpeta llamada «{$cleanName}» en este equipo.",
+                ], 422);
+            }
+            return back()->with('error', "Ya existe una carpeta llamada «{$cleanName}» en este equipo.");
+        }
+
+        $nextOrder = ((int) MicrositeFolder::where('team_id', $team->id)->max('sort_order')) + 1;
+
         $folder = MicrositeFolder::create([
             'team_id'     => $team->id,
             'user_id'     => auth()->id(),
-            'name'        => trim($validated['name']),
-            'slug'        => $this->uniqueSlug($team, $validated['name']),
+            'name'        => $cleanName,
+            'slug'        => $this->uniqueSlug($team, $cleanName),
             'description' => !empty($validated['description']) ? trim($validated['description']) : null,
             'color'       => $validated['color'] ?: '#ec4899',
             'icon'        => !empty($validated['icon']) ? trim($validated['icon']) : '📁',
+            'sort_order'  => $nextOrder,
         ]);
 
         if ($request->expectsJson()) {
@@ -84,9 +102,25 @@ class MicrositeFolderController extends Controller
             'icon'        => 'nullable|string|max:24',
         ]);
 
+        $cleanName = trim($validated['name']);
+        $duplicate = MicrositeFolder::where('team_id', $team->id)
+            ->where('id', '!=', $folder->id)
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($cleanName)])
+            ->exists();
+
+        if ($duplicate) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Ya existe otra carpeta llamada «{$cleanName}» en este equipo.",
+                ], 422);
+            }
+            return back()->with('error', "Ya existe otra carpeta llamada «{$cleanName}» en este equipo.");
+        }
+
         $folder->update([
-            'name'        => trim($validated['name']),
-            'slug'        => $this->uniqueSlug($team, $validated['name'], $folder->id),
+            'name'        => $cleanName,
+            'slug'        => $this->uniqueSlug($team, $cleanName, $folder->id),
             'description' => !empty($validated['description']) ? trim($validated['description']) : null,
             'color'       => $validated['color'] ?: $folder->color,
             'icon'        => !empty($validated['icon']) ? trim($validated['icon']) : $folder->icon,
@@ -115,5 +149,33 @@ class MicrositeFolderController extends Controller
         }
 
         return back()->with('success', "Carpeta «{$name}» eliminada. Los micrositios se han conservado sin carpeta.");
+    }
+
+    /**
+     * Guarda el orden personalizado de las carpetas temáticas dentro del equipo.
+     */
+    public function reorder(Request $request, Team $team)
+    {
+        $this->authorizeMicrositesAccess($team);
+
+        $validated = $request->validate([
+            'ordered_ids'   => 'required|array|min:1',
+            'ordered_ids.*' => 'integer',
+        ]);
+
+        $orderedIds = array_values(array_unique(array_map('intval', $validated['ordered_ids'])));
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($team, $orderedIds) {
+            foreach ($orderedIds as $index => $id) {
+                MicrositeFolder::where('team_id', $team->id)
+                    ->where('id', $id)
+                    ->update(['sort_order' => $index + 1]);
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Orden de carpetas guardado.',
+        ]);
     }
 }

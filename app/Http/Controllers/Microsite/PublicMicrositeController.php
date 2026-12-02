@@ -71,7 +71,7 @@ class PublicMicrositeController extends Controller
         $query = Microsite::query()->with(['team', 'user', 'folder']);
         $baseFilter($query);
 
-        $microsites = $query->latest()->paginate($groupBy !== 'none' ? 60 : 24)->withQueryString();
+        $microsites = $query->orderBy('sort_order')->latest()->paginate($groupBy !== 'none' ? 60 : 24)->withQueryString();
 
         // Micrositios con coordenadas para el mapa (respetando los filtros activos)
         $mapQuery = Microsite::query()
@@ -92,6 +92,7 @@ class PublicMicrositeController extends Controller
                 $q->where('is_published', true)
                     ->whereHas('team', fn ($tq) => $tq->where('settings->microsites_enabled', true));
             }])
+            ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
 

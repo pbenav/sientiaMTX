@@ -430,9 +430,13 @@ Route::middleware('auth')->group(function () {
     });
 
     // Micrositios (Backoffice)
+    Route::post('teams/{team}/microsites/bulk-move', [MicrositeController::class, 'bulkMove'])->name('teams.microsites.bulk-move');
+    Route::post('teams/{team}/microsites/bulk-destroy', [MicrositeController::class, 'bulkDestroy'])->name('teams.microsites.bulk-destroy');
+    Route::post('teams/{team}/microsites/reorder', [MicrositeController::class, 'reorder'])->name('teams.microsites.reorder');
     Route::resource('teams.microsites', MicrositeController::class)->except(['show']);
     Route::prefix('teams/{team}/microsite-folders')->name('teams.microsites.folders.')->group(function () {
         Route::post('/', [\App\Http\Controllers\Microsite\MicrositeFolderController::class, 'store'])->name('store');
+        Route::post('/reorder', [\App\Http\Controllers\Microsite\MicrositeFolderController::class, 'reorder'])->name('reorder');
         Route::patch('/{folder}', [\App\Http\Controllers\Microsite\MicrositeFolderController::class, 'update'])->name('update');
         Route::delete('/{folder}', [\App\Http\Controllers\Microsite\MicrositeFolderController::class, 'destroy'])->name('destroy');
     });

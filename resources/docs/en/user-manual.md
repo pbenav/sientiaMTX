@@ -171,7 +171,7 @@ SientiaMTX incorporates an official collegial governance and administrative work
 ## 🌐 12. Public Microsites, Thematic Folders & Directory
 
 SientiaMTX lets teams publish standalone public web portals (HTML/CSS + Tailwind) with geolocation and QR codes:
-- **Thematic Folders**: Group related microsites by topic (e.g., *Tourism*, *Events*, *Campaigns*) with custom icons, colors, and descriptions. Create folders from the microsites index or inline while creating/editing a microsite, filter by folder, and toggle **grouped folder view**.
+- **Thematic Folders, Drag & Drop & Custom Ordering**: Group related microsites by topic (e.g., *Tourism*, *Events*, *Campaigns*) with custom icons, colors, and descriptions. Create folders from the index or inline while creating/editing, **drag and drop individual or multi-selected microsites** onto any folder (or «Unfiled»), use the **floating bulk action bar** (bulk move or delete), and **freely reorder both microsites and folders** by dragging them onto each other (reflected in the public directory as well).
 - **CSS/HTML Code Editor Top Toolbar**: Every code editor features a compact top toolbar (visible both inline and in fullscreen `F11`) with a **search box (`Ctrl+F`)**, **Previous (`↑`) / Next (`↓`)** match buttons, match counter, case-sensitive toggle (`Aa`), `Ln, Col` indicator, **Auto-indent**, and **Copy**.
 - **Public Directory (`/directorio`)**:
   - **Spacious Cards & Large Scannable QR Codes**: Microsite cards take center stage (75% width) with crisp **`116×116 px` QR codes** ready to scan directly, plus a click-to-enlarge/download modal.
