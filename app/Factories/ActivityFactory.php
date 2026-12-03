@@ -39,6 +39,8 @@ class ActivityFactory
         // ─── 1. Capa de Adaptación Legacy (v1 -> v2) ──────────────────────────
         $version = $data['version'] ?? $data['type'] ?? 'unknown';
 
+        $privateNotes = [];
+
         if ($version === 'sientia_task_v1') {
             $taskData = $data['task'] ?? [];
             $core = [
@@ -62,6 +64,7 @@ class ActivityFactory
         } elseif ($version === 'sientia_activity_v2') {
             $core = $data['core'] ?? [];
             $specs = $data['specs'] ?? [];
+            $privateNotes = is_array($data['private_notes'] ?? null) ? $data['private_notes'] : [];
         } else {
             Log::warning('ActivityFactory: Versión de esquema no soportada: ' . $version);
             throw new \InvalidArgumentException(__('Versión de esquema JSON no soportada.'));
@@ -90,7 +93,7 @@ class ActivityFactory
         $type = $core['type'] ?? 'task';
 
         // ─── 2. Transacción de Creación y Asignación de Specs ────────────────
-        return DB::transaction(function () use ($team, $core, $specs, $type, $version) {
+        return DB::transaction(function () use ($team, $core, $specs, $privateNotes, $type, $version) {
             $user = auth()->user();
             $userId = $user ? $user->id : null;
 
@@ -164,17 +167,37 @@ class ActivityFactory
                 }
             }
 
-            // ─── 5. Sincronización Kanban y Matrix ────────────────────────────
+            // ─── 5. Importación de Notas Privadas (si vienen en el JSON) ─────
+            $importedPrivateNotesCount = 0;
+            if ($userId && !empty($privateNotes)) {
+                foreach (array_slice($privateNotes, 0, 50) as $noteItem) {
+                    $content = is_array($noteItem) ? ($noteItem['content'] ?? null) : (is_string($noteItem) ? $noteItem : null);
+                    if (is_string($content) && trim($content) !== '') {
+                        $activity->notes()->create([
+                            'user_id'    => $userId,
+                            'content'    => mb_substr($content, 0, 100000),
+                            'visibility' => 'private',
+                        ]);
+                        $importedPrivateNotesCount++;
+                    }
+                }
+            }
+
+            // ─── 6. Sincronización Kanban y Matrix ────────────────────────────
             if (method_exists($activity, 'syncKanbanColumn')) {
                 $activity->syncKanbanColumn();
             }
 
-            // ─── 6. Registro de Historial de Auditoría ────────────────────────
+            // ─── 7. Registro de Historial de Auditoría ────────────────────────
             if ($userId) {
+                $historyNote = "Importado mediante esquema JSON ({$version})";
+                if ($importedPrivateNotesCount > 0) {
+                    $historyNote .= " con {$importedPrivateNotesCount} nota(s) privada(s)";
+                }
                 $activity->histories()->create([
                     'user_id' => $userId,
                     'action'  => 'imported',
-                    'notes'   => "Importado mediante esquema JSON ({$version})"
+                    'notes'   => $historyNote
                 ]);
             }
 
@@ -185,10 +208,16 @@ class ActivityFactory
     /**
      * Exporta una actividad a la estructura de array compatible con JSON v2.
      *
+     * Por privacidad por defecto, las notas privadas NO se incluyen salvo que
+     * $includePrivateNotes sea explícitamente true, en cuyo caso se exportan
+     * ÚNICAMENTE las notas privadas pertenecientes al usuario indicado (o autenticado).
+     *
      * @param Activity $activity
+     * @param bool $includePrivateNotes
+     * @param int|null $forUserId
      * @return array
      */
-    public function exportToJson(Activity $activity): array
+    public function exportToJson(Activity $activity, bool $includePrivateNotes = false, ?int $forUserId = null): array
     {
         $subtype = $activity->asSubtype();
 
@@ -217,12 +246,36 @@ class ActivityFactory
             $specs = $meta;
         }
 
-        return [
+        $payload = [
             '$schema'     => 'https://sientia.com/schemas/activity-v2.json',
             'version'     => 'sientia_activity_v2',
             'exported_at' => now()->toIso8601String(),
             'core'        => $core,
             'specs'       => $specs,
         ];
+
+        if ($includePrivateNotes) {
+            $ownerId = $forUserId ?? auth()->id();
+            if ($ownerId) {
+                $userPrivateNotes = $activity->notes()
+                    ->where('visibility', 'private')
+                    ->where('user_id', $ownerId)
+                    ->orderBy('created_at')
+                    ->get()
+                    ->filter(fn($n) => is_string($n->content) && trim($n->content) !== '')
+                    ->map(fn($n) => [
+                        'content'    => $n->content,
+                        'created_at' => $n->created_at ? $n->created_at->toIso8601String() : null,
+                    ])
+                    ->values()
+                    ->toArray();
+
+                if (!empty($userPrivateNotes)) {
+                    $payload['private_notes'] = $userPrivateNotes;
+                }
+            }
+        }
+
+        return $payload;
     }
 }

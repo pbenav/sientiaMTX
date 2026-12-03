@@ -252,13 +252,68 @@
             if (e.key === 'Escape') closeAttachmentHistory();
         });
 
-        function copyTaskJson() {
-            const btn = event.currentTarget;
+        const __initialHasPrivateNotes = @json($hasUserPrivateNotes ?? false);
 
-            btn.disabled = true;
-            btn.style.opacity = '0.5';
+        function hasCurrentUserPrivateNotes() {
+            const noteInput = document.getElementById('reply-content-private');
+            if (noteInput && noteInput.value.trim() !== '') {
+                return true;
+            }
+            return __initialHasPrivateNotes;
+        }
 
-            fetch("{{ route('teams.activities.export-json', [$team, $task]) }}", {
+        async function askIncludePrivateNotesForExport() {
+            if (!hasCurrentUserPrivateNotes()) {
+                return false;
+            }
+
+            const isDark = document.documentElement.classList.contains('dark');
+            const result = await Swal.fire({
+                icon: 'question',
+                title: @json(__('¿Incluir tus notas privadas?')),
+                html: `<p class="text-sm leading-relaxed">${@json(__('Esta actividad contiene notas privadas tuyas. Por seguridad y privacidad, no se incluyen por defecto en el archivo JSON.'))}</p>
+                       <p class="text-xs opacity-75 mt-2">${@json(__('Solo se exportarán tus propias notas privadas, nunca las de otros usuarios.'))}</p>`,
+                showConfirmButton: true,
+                showDenyButton: true,
+                showCancelButton: true,
+                confirmButtonText: @json(__('Solo la actividad')),
+                denyButtonText: @json(__('Incluir mis notas privadas')),
+                cancelButtonText: @json(__('Cancelar')),
+                confirmButtonColor: '#4f46e5',
+                denyButtonColor: '#d97706',
+                background: isDark ? '#0f172a' : '#ffffff',
+                color: isDark ? '#f1f5f9' : '#1e293b',
+            });
+
+            if (result.isConfirmed) return false;
+            if (result.isDenied) return true;
+            return null;
+        }
+
+        async function exportTaskJson(e) {
+            if (e) e.preventDefault();
+            const includePrivate = await askIncludePrivateNotesForExport();
+            if (includePrivate === null) return;
+
+            const baseUrl = "{{ route('teams.activities.export-json', [$team, $task]) }}";
+            const url = includePrivate ? `${baseUrl}?include_private_notes=1` : baseUrl;
+            window.location.href = url;
+        }
+
+        async function copyTaskJson(e) {
+            const btn = (e && e.currentTarget) ? e.currentTarget : (typeof event !== 'undefined' ? event.currentTarget : null);
+            const includePrivate = await askIncludePrivateNotesForExport();
+            if (includePrivate === null) return;
+
+            if (btn) {
+                btn.disabled = true;
+                btn.style.opacity = '0.5';
+            }
+
+            const baseUrl = "{{ route('teams.activities.export-json', [$team, $task]) }}";
+            const url = includePrivate ? `${baseUrl}?include_private_notes=1` : baseUrl;
+
+            fetch(url, {
                 headers: {
                     'Accept': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
@@ -270,26 +325,30 @@
                 navigator.clipboard.writeText(jsonStr).then(() => {
                     Swal.fire({
                         icon: 'success',
-                        title: '¡Copiado!',
-                        text: 'El JSON de la tarea está en tu portapapeles.',
-                        timer: 2000,
+                        title: @json(__('¡Copiado!')),
+                        text: includePrivate
+                            ? @json(__('El JSON de la actividad (con tus notas privadas) está en tu portapapeles.'))
+                            : @json(__('El JSON de la tarea está en tu portapapeles.')),
+                        timer: 2200,
                         showConfirmButton: false,
                         background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
                         color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
                     });
                 });
             })
-            .catch(e => {
-                console.error(e);
+            .catch(err => {
+                console.error(err);
                 Swal.fire({
                     icon: 'error',
                     title: 'Error',
-                    text: 'No se pudo obtener el JSON de la tarea.'
+                    text: @json(__('No se pudo obtener el JSON de la tarea.'))
                 });
             })
             .finally(() => {
-                btn.disabled = false;
-                btn.style.opacity = '1';
+                if (btn) {
+                    btn.disabled = false;
+                    btn.style.opacity = '1';
+                }
             });
         }
     </script>

@@ -3853,5 +3853,13 @@
     "Iniciar tramitación del circuito automáticamente al guardar cambios": "Automatically start circuit processing upon saving changes",
     "Distraction-free mode": "Distraction-free mode",
     "Exit distraction-free mode": "Exit distraction-free mode",
-    "Press Esc to exit distraction-free mode": "Press Esc to exit distraction-free mode"
+    "Press Esc to exit distraction-free mode": "Press Esc to exit distraction-free mode",
+    "¿Incluir tus notas privadas?": "Include your private notes?",
+    "Esta actividad contiene notas privadas tuyas. Por seguridad y privacidad, no se incluyen por defecto en el archivo JSON.": "This activity contains private notes of yours. For security and privacy, they are excluded from the JSON file by default.",
+    "Solo se exportarán tus propias notas privadas, nunca las de otros usuarios.": "Only your own private notes will be exported, never those of other users.",
+    "Solo la actividad": "Activity only",
+    "Incluir mis notas privadas": "Include my private notes",
+    "El JSON de la actividad (con tus notas privadas) está en tu portapapeles.": "The activity JSON (including your private notes) has been copied to your clipboard.",
+    "El JSON de la actividad está en tu portapapeles.": "The activity JSON has been copied to your clipboard.",
+    "No se pudo obtener el JSON de la actividad.": "Could not fetch the activity JSON."
 }

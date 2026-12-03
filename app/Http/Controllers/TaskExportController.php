@@ -282,7 +282,8 @@ class TaskExportController extends Controller
             abort(403);
         }
 
-        $data = $this->activityFactory->exportToJson($task);
+        $includePrivateNotes = $request->boolean('include_private_notes', false);
+        $data = $this->activityFactory->exportToJson($task, $includePrivateNotes, auth()->id());
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json($data);

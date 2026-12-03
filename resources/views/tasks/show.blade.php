@@ -25,6 +25,13 @@
         $privateNote = \App\Models\TaskPrivateNote::where('task_id', $task->id)
             ->where('user_id', auth()->id())
             ->first();
+
+        $hasUserPrivateNotes = ($privateNote && trim((string) $privateNote->content) !== '')
+            || \App\Models\ActivityNote::where('activity_id', $task->id)
+                ->where('user_id', auth()->id())
+                ->where('visibility', 'private')
+                ->whereRaw("TRIM(COALESCE(content, '')) != ''")
+                ->exists();
     @endphp
 
     <x-slot name="header">
@@ -169,7 +176,7 @@
                     <!-- Exportar JSON -->
                     <div class="flex flex-col border-t border-gray-50 dark:border-gray-800 pt-1 mt-1">
                         <div class="px-5 py-2 text-[9px] font-black uppercase tracking-widest text-gray-400">Portabilidad (Outbound)</div>
-                        <x-dropdown-link :href="route('teams.activities.export-json', [$team, $task])" class="flex items-center gap-4 py-3 px-5 group">
+                        <button type="button" onclick="exportTaskJson(event)" class="w-full flex items-center gap-4 py-3 px-5 text-start hover:bg-gray-50 dark:hover:bg-white/5 transition duration-150 ease-in-out group">
                             <div class="shrink-0 p-2 bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded-xl group-hover:scale-110 transition-transform">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -179,9 +186,9 @@
                                 <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Exportar Tarea (.json)') }}</span>
                                 <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Descargar backup portátil') }}</span>
                             </div>
-                        </x-dropdown-link>
+                        </button>
 
-                        <button type="button" onclick="copyTaskJson()" class="w-full flex items-center gap-4 py-3 px-5 text-start hover:bg-gray-50 dark:hover:bg-white/5 transition duration-150 ease-in-out group">
+                        <button type="button" onclick="copyTaskJson(event)" class="w-full flex items-center gap-4 py-3 px-5 text-start hover:bg-gray-50 dark:hover:bg-white/5 transition duration-150 ease-in-out group">
                             <div class="shrink-0 p-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-xl group-hover:scale-110 transition-transform">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
