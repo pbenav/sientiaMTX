@@ -180,6 +180,7 @@ return array (
     'agreement' => 'Acuerdo',
     'meeting' => 'Reunión',
     'reminder' => 'Recordatorio',
+    'allowance' => 'Dietas y desplazamientos',
     'activity' => 'Actividad',
   ),
   'activities_manager_desc' => 'El Gestor de Actividades permite supervisar todas las tareas, documentos, acuerdos, reuniones, notas, enlaces y recordatorios del equipo en una tabla centralizada. Puedes filtrar por tipo, estado, responsable o expediente, realizar búsquedas en tiempo real y gestionar operaciones masivas.',

@@ -65,6 +65,7 @@
                         'agreement' => '⚖️ ' . __('activities.types.agreement'),
                         'meeting' => '🎥 ' . __('activities.types.meeting'),
                         'reminder' => '🔔 ' . __('activities.types.reminder'),
+                        'allowance' => '💼 ' . __('activities.types.allowance'),
                     ];
                 @endphp
                 <x-filter-multi-select

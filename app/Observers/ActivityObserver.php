@@ -27,27 +27,31 @@ class ActivityObserver
             $statusValue = $activity->status_value;
             $progress = $activity->progress_percentage;
             
-            $completedStatuses = ['completed', 'cancelled', 'done', 'approved', 'accepted', 'finished', 'triggered'];
+            $completedStatuses = ['completed', 'cancelled', 'done', 'approved', 'accepted', 'finished', 'triggered', 'paid'];
             $pendingStatuses = ['pending', 'todo', 'draft', 'scheduled', 'proposed'];
 
-            // Si el estado es marcado como completado/cancelado, forzamos progreso 100
+            // Si el estado es marcado como completado/cancelado/cobrado, forzamos progreso 100
             if (in_array($statusValue, $completedStatuses) && $progress < 100) {
                 $activity->progress_percentage = 100;
                 $progress = 100;
             }
+            if ($activity->type === 'allowance' && $statusValue === 'submitted' && $progress === 0) {
+                $activity->progress_percentage = 50;
+                $progress = 50;
+            }
             
-            // Si el progreso llega a 100, cambiamos el estado a completado
+            // Si el progreso llega a 100, cambiamos el estado a completado (o cobrada en dietas)
             if ($progress == 100 && !in_array($statusValue, $completedStatuses)) {
-                $this->updateStatusValue($activity, 'completed');
+                $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'paid' : 'completed');
             } elseif ($progress > 0 && $progress < 100 && in_array($statusValue, $pendingStatuses)) {
-                $this->updateStatusValue($activity, 'in_progress');
-            } elseif ($progress == 0 && in_array($statusValue, array_merge(['in_progress'], $completedStatuses))) {
+                $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'submitted' : 'in_progress');
+            } elseif ($progress == 0 && in_array($statusValue, array_merge(['in_progress', 'submitted'], $completedStatuses))) {
                 $this->updateStatusValue($activity, 'pending');
             }
         }
 
-        // Sincronizar estado archivado: si no está completado/cancelado, no debe estar archivado
-        if (!in_array($activity->status_value, ['completed', 'cancelled', 'done', 'approved', 'accepted', 'finished', 'triggered']) && $activity->is_archived) {
+        // Sincronizar estado archivado: si no está completado/cancelado/cobrado, no debe estar archivado
+        if (!in_array($activity->status_value, ['completed', 'cancelled', 'done', 'approved', 'accepted', 'finished', 'triggered', 'paid']) && $activity->is_archived) {
             $activity->is_archived = false;
         }
     }
@@ -176,6 +180,16 @@ class ActivityObserver
      */
     public function deleted(Activity $activity): void
     {
+        if ($activity->type === 'allowance'
+            && class_exists(\App\Jobs\SyncAllowanceWithCth::class)
+            && !\App\Jobs\SyncAllowanceWithCth::$suppressOutbound
+        ) {
+            $email = $activity->creator?->email ?? auth()->user()?->email;
+            if ($email && $activity->uuid) {
+                \App\Jobs\SyncAllowanceWithCth::dispatch(null, 'delete', $activity->uuid, $email);
+            }
+        }
+
         if (static::$isSyncing || TaskObserver::$isSyncing) {
             return;
         }

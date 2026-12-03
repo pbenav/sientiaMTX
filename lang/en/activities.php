@@ -180,6 +180,7 @@ return array (
     'agreement' => 'Agreement',
     'meeting' => 'Meeting',
     'reminder' => 'Reminder',
+    'allowance' => 'Travel Allowances',
     'activity' => 'Activity',
   ),
   'activities_manager_desc' => 'The Activities Manager allows you to monitor all team tasks, documents, agreements, meetings, notes, links and reminders in a centralized table. You can filter by type, status, assignee or file, perform real-time searches and manage bulk operations.',

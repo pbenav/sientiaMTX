@@ -1,0 +1,930 @@
+<?php
+
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2022-2026 pbenav <info@sientia.com>
+
+namespace App\Http\Controllers;
+
+use App\Models\Activity;
+use App\Models\ActivityAttachment;
+use App\Models\Activities\AllowanceActivity;
+use App\Models\AllowanceRoute;
+use App\Models\Team;
+use App\Models\User;
+use App\Models\UserAllowanceSetting;
+use App\Services\Ai\GeminiService;
+use App\Services\AllowancePdfComposer;
+use App\Services\RouteDistanceService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+class AllowanceController extends Controller
+{
+    /**
+     * Comprueba autorización granular de 2 niveles:
+     * 1) El administrador global habilitó Dietas para el equipo (settings.allowances_enabled)
+     * 2) El coordinador habilitó Dietas para el usuario en el equipo (team_user.allow_allowances)
+     */
+    protected function ensureAllowancesEnabled(Team $team): void
+    {
+        $user = auth()->user();
+        if (!$user || !$user->hasAllowancesEnabledForTeam($team->id)) {
+            abort(403, 'El módulo de Dietas y Desplazamientos no está habilitado para tu cuenta en este equipo.');
+        }
+    }
+
+    /**
+     * Genera el PDF oficial "JUSTIFICACIÓN DE DIETAS" clonando el formato oficial.
+     */
+    public function pdf(Request $request, Team $team, Activity $activity, AllowancePdfComposer $pdfComposer)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if ($activity->team_id !== $team->id || $activity->type !== 'allowance') {
+            abort(404);
+        }
+        if (auth()->user()->cannot('view', $activity)) {
+            abort(403);
+        }
+
+        /** @var AllowanceActivity $allowance */
+        $allowance = $activity->asSubtype();
+        $data = $allowance->getAllowanceData();
+        $owner = $activity->creator ?? auth()->user();
+        $userSettings = UserAllowanceSetting::forUser($owner);
+
+        $pdfBytes = Pdf::loadView('pdf.allowance-justification', [
+            'activity'     => $allowance,
+            'team'         => $team,
+            'data'         => $data,
+            'logoDataUri'  => $userSettings->logo_data_uri,
+            'owner'        => $owner,
+        ])->setPaper('a4', 'portrait')->output();
+
+        $includeTickets = $request->boolean('include_tickets', false);
+        $includeAccreditations = $request->boolean('include_accreditations', false);
+
+        if ($includeTickets || $includeAccreditations) {
+            $activity->loadMissing('attachments');
+            $annexItems = $this->collectComposerAttachments(collect([$activity]), $includeTickets, $includeAccreditations);
+            if (!empty($annexItems)) {
+                $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
+            }
+        }
+
+        $filename = 'justificacion-dieta-' . Str::slug($activity->title) . '-' . ($data['travel_date'] ?: date('Y-m-d')) . '.pdf';
+        $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
+
+        return response($pdfBytes, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
+        ]);
+    }
+
+    /**
+     * Cambio rápido de estado de la dieta (pending | submitted | paid | cancelled).
+     */
+    public function updateStatus(Request $request, Team $team, Activity $activity)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if ($activity->team_id !== $team->id || $activity->type !== 'allowance') {
+            abort(404);
+        }
+        if (auth()->user()->cannot('update', $activity)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'status' => 'required|in:pending,submitted,paid,cancelled',
+        ]);
+
+        $newStatus = $validated['status'];
+        $meta = $activity->metadata ?? [];
+
+        if ($newStatus === 'submitted' && empty($meta['submitted_at'])) {
+            $meta['submitted_at'] = now()->toIso8601String();
+        } elseif ($newStatus === 'paid') {
+            if (empty($meta['submitted_at'])) {
+                $meta['submitted_at'] = now()->toIso8601String();
+            }
+            if (empty($meta['paid_at'])) {
+                $meta['paid_at'] = now()->toIso8601String();
+            }
+        } elseif ($newStatus === 'pending') {
+            $meta['submitted_at'] = null;
+            $meta['paid_at'] = null;
+        }
+
+        $progress = match ($newStatus) {
+            'paid', 'cancelled' => 100,
+            'submitted'         => 50,
+            default             => 0,
+        };
+
+        $oldStatus = $activity->status_value;
+        $activity->update([
+            'status'              => ['value' => $newStatus],
+            'progress_percentage' => $progress,
+            'metadata'            => $meta,
+        ]);
+
+        if (method_exists($activity, 'syncKanbanColumn')) {
+            $activity->syncKanbanColumn();
+        }
+
+        $activity->histories()->create([
+            'user_id'    => auth()->id(),
+            'action'     => 'status_changed',
+            'old_values' => ['status' => $oldStatus],
+            'new_values' => ['status' => $newStatus],
+            'notes'      => 'Estado de dieta actualizado a: ' . (AllowanceActivity::STATUS_LABELS[$newStatus] ?? $newStatus),
+        ]);
+
+        if (class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
+            \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
+        }
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success'      => true,
+                'status'       => $newStatus,
+                'status_label' => AllowanceActivity::STATUS_LABELS[$newStatus] ?? $newStatus,
+                'submitted_at' => $meta['submitted_at'] ?? null,
+                'paid_at'      => $meta['paid_at'] ?? null,
+            ]);
+        }
+
+        return back()->with('success', 'Estado de la dieta actualizado a "' . (AllowanceActivity::STATUS_LABELS[$newStatus] ?? $newStatus) . '".');
+    }
+
+    /**
+     * Panel de informes y gestión de Dietas y Desplazamientos con filtro desde/hasta.
+     */
+    public function reports(Request $request, Team $team)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        [$items, $filters, $kpis] = $this->buildReportQuery($request, $team);
+        $userSettings = UserAllowanceSetting::forUser(auth()->user());
+        $isManager = $team->isManager(auth()->user());
+
+        return view('teams.allowances.reports', [
+            'team'         => $team,
+            'items'        => $items,
+            'filters'      => $filters,
+            'kpis'         => $kpis,
+            'members'      => $team->members,
+            'isManager'    => $isManager,
+            'userSettings' => $userSettings,
+        ]);
+    }
+
+    /**
+     * Exporta el informe resumido de dietas en PDF (desde - hasta).
+     */
+    public function exportReportPdf(Request $request, Team $team)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        [$items, $filters, $kpis] = $this->buildReportQuery($request, $team);
+        $userSettings = UserAllowanceSetting::forUser(auth()->user());
+
+        $pdf = Pdf::loadView('pdf.allowance-report', [
+            'team'        => $team,
+            'items'       => $items,
+            'filters'     => $filters,
+            'kpis'        => $kpis,
+            'logoDataUri' => $userSettings->logo_data_uri,
+            'entityName'  => $userSettings->entity_name ?: $team->name,
+            'generatedBy' => auth()->user(),
+        ])->setPaper('a4', 'landscape');
+
+        $filename = 'informe-dietas-' . ($filters['from'] ?: 'inicio') . '-a-' . ($filters['to'] ?: date('Y-m-d')) . '.pdf';
+
+        return $pdf->download($filename);
+    }
+
+    /**
+     * Exporta el informe resumido de dietas en CSV compatible con Excel.
+     */
+    public function exportReportCsv(Request $request, Team $team)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        [$items, $filters, $kpis] = $this->buildReportQuery($request, $team);
+
+        $filename = 'informe-dietas-' . ($filters['from'] ?: 'inicio') . '-a-' . ($filters['to'] ?: date('Y-m-d')) . '.csv';
+
+        return response()->streamDownload(function () use ($items) {
+            $out = fopen('php://output', 'w');
+            // BOM UTF-8 para Excel en español
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [
+                'Fecha viaje',
+                'Asunto / Evento',
+                'Destino',
+                'Beneficiario',
+                'Entidad',
+                'Estado',
+                'Km',
+                'Vehículo propio (€)',
+                'Transporte público (€)',
+                'Otros desplaz. (€)',
+                'Total A (€)',
+                'Media dieta (€)',
+                'Dieta entera (€)',
+                'Pernoctar (€)',
+                'Total B (€)',
+                'TOTAL A+B (€)',
+                'Nº Tickets',
+                'Fecha presentación',
+                'Fecha cobro',
+            ], ';');
+
+            foreach ($items as $item) {
+                $d = $item['data'];
+                fputcsv($out, [
+                    $d['travel_date'] ?? '',
+                    $item['activity']->title,
+                    $d['destination'] ?? '',
+                    trim(($d['beneficiary_treatment'] ?? '') . ' ' . ($d['beneficiary_name'] ?? '')),
+                    $d['entity_name'] ?? '',
+                    AllowanceActivity::STATUS_LABELS[$item['status']] ?? $item['status'],
+                    number_format((float) ($d['distance_km'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['own_vehicle_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['public_transport_amount'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['other_travel_amount'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['total_a'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['half_diet_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['full_diet_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['overnight_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['total_b'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['total_amount'] ?? 0), 2, ',', ''),
+                    $item['receipts_count'],
+                    !empty($d['submitted_at']) ? Carbon::parse($d['submitted_at'])->format('d/m/Y') : '',
+                    !empty($d['paid_at']) ? Carbon::parse($d['paid_at'])->format('d/m/Y') : '',
+                ], ';');
+            }
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Guarda la configuración personal del usuario para dietas (entidad, logo, autorizante, tarifas).
+     */
+    public function updateSettings(Request $request, Team $team)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'entity_name'              => 'nullable|string|max:255',
+            'municipality'             => 'nullable|string|max:255',
+            'default_origin_address'   => 'nullable|string|max:255',
+            'logo'                     => 'nullable|image|max:4096',
+            'remove_logo'              => 'nullable|boolean',
+            'beneficiary_treatment'    => 'nullable|string|max:32',
+            'beneficiary_name_default' => 'nullable|string|max:255',
+            'beneficiary_role_default' => 'nullable|string|max:255',
+            'authorizer_treatment'     => 'nullable|string|max:32',
+            'authorizer_name'          => 'nullable|string|max:255',
+            'authorizer_role'          => 'nullable|string|max:255',
+            'left_signature_label'     => 'nullable|string|max:255',
+            'right_signature_label'    => 'nullable|string|max:255',
+            'default_vehicle_plate'    => 'nullable|string|max:32',
+            'km_rate'                  => 'required|numeric|min:0|max:99',
+            'half_diet_rate'           => 'required|numeric|min:0|max:9999',
+            'full_diet_rate'           => 'required|numeric|min:0|max:9999',
+            'overnight_rate'           => 'required|numeric|min:0|max:9999',
+        ]);
+
+        $user = auth()->user();
+        $setting = UserAllowanceSetting::firstOrNew(['user_id' => $user->id]);
+
+        if ($request->boolean('remove_logo') && $setting->logo_path) {
+            Storage::disk('public')->delete($setting->logo_path);
+            $setting->logo_path = null;
+        }
+
+        if ($request->hasFile('logo')) {
+            if ($setting->logo_path) {
+                Storage::disk('public')->delete($setting->logo_path);
+            }
+            $setting->logo_path = $request->file('logo')->store("allowance_logos/user_{$user->id}", 'public');
+        }
+
+        $setting->fill(collect($validated)->except(['logo', 'remove_logo'])->toArray());
+        $setting->user_id = $user->id;
+        $setting->save();
+
+        if (class_exists(\App\Jobs\SyncAllowanceSettingsWithCth::class)) {
+            \App\Jobs\SyncAllowanceSettingsWithCth::dispatch($user->id);
+        }
+
+        return back()->with('success', 'Tu configuración personal de entidad, escudo y tarifas de dietas se ha guardado correctamente.');
+    }
+
+    /**
+     * Analiza un ticket/justificante con Ax.ia (Gemini) y devuelve los datos detectados
+     * y sugerencias para completar lo que falte en el ticket y en la dieta.
+     */
+    public function analyzeReceiptWithAi(Request $request, Team $team, Activity $activity, ActivityAttachment $attachment)
+    {
+        if (!auth()->user()?->hasAllowancesEnabledForTeam($team->id)) {
+            return response()->json(['success' => false, 'message' => 'Módulo de Dietas no habilitado para tu cuenta en este equipo.'], 403);
+        }
+        if ($activity->team_id !== $team->id || $activity->type !== 'allowance' || $attachment->activity_id !== $activity->id) {
+            return response()->json(['success' => false, 'message' => 'Justificante no encontrado.'], 404);
+        }
+        if (auth()->user()->cannot('update', $activity)) {
+            return response()->json(['success' => false, 'message' => 'No tienes permisos para editar esta dieta.'], 403);
+        }
+        if ($attachment->disk === 'google_drive' || !Storage::disk($attachment->disk)->exists($attachment->file_path)) {
+            return response()->json(['success' => false, 'message' => 'El archivo del justificante debe estar almacenado localmente para analizarlo con IA.'], 422);
+        }
+
+        try {
+            $absolutePath = Storage::disk($attachment->disk)->path($attachment->file_path);
+            $mime = $attachment->mime_type ?: (Storage::disk($attachment->disk)->mimeType($attachment->file_path) ?: 'application/octet-stream');
+
+            /** @var AllowanceActivity $sub */
+            $sub = $activity->asSubtype();
+            $currentData = array_merge($sub->getAllowanceData(), ['title' => $activity->title]);
+
+            $gemini = app(GeminiService::class)->forUser(auth()->user(), $team->id);
+            $extracted = $gemini->analyzeAllowanceReceipt($absolutePath, $mime, $currentData);
+
+            $missingInAllowance = [
+                'destination'     => empty($currentData['destination']) && !empty($extracted['destination']),
+                'travel_date'     => empty($currentData['travel_date']) && !empty($extracted['receipt_date']),
+                'travel_schedule' => empty($currentData['travel_schedule']) && !empty($extracted['travel_schedule']),
+            ];
+
+            return response()->json([
+                'success'     => true,
+                'extracted'   => $extracted,
+                'ticket'      => [
+                    'id'           => $attachment->id,
+                    'receipt_type' => $attachment->receipt_type,
+                    'label'        => $attachment->label,
+                    'amount'       => $attachment->amount !== null ? (float) $attachment->amount : null,
+                ],
+                'allowance'   => [
+                    'destination'             => $currentData['destination'] ?? '',
+                    'travel_date'             => $currentData['travel_date'] ?? '',
+                    'travel_schedule'         => $currentData['travel_schedule'] ?? '',
+                    'public_transport_amount' => (float) ($currentData['public_transport_amount'] ?? 0),
+                    'other_travel_amount'     => (float) ($currentData['other_travel_amount'] ?? 0),
+                ],
+                'missing'     => $missingInAllowance,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Error al analizar el justificante con IA.',
+            ], 422);
+        }
+    }
+
+    /**
+     * Aplica los datos confirmados por el usuario (extraídos por IA) al ticket y a los campos faltantes de la dieta.
+     */
+    public function applyReceiptAiData(Request $request, Team $team, Activity $activity, ActivityAttachment $attachment)
+    {
+        if (!auth()->user()?->hasAllowancesEnabledForTeam($team->id)) {
+            return response()->json(['success' => false, 'message' => 'Módulo de Dietas no habilitado para tu cuenta en este equipo.'], 403);
+        }
+        if ($activity->team_id !== $team->id || $activity->type !== 'allowance' || $attachment->activity_id !== $activity->id) {
+            return response()->json(['success' => false, 'message' => 'Justificante no encontrado.'], 404);
+        }
+        if (auth()->user()->cannot('update', $activity)) {
+            return response()->json(['success' => false, 'message' => 'No tienes permisos para editar esta dieta.'], 403);
+        }
+
+        $validated = $request->validate([
+            'receipt_type'         => 'nullable|string|in:' . implode(',', array_keys(AllowanceActivity::RECEIPT_TYPES)),
+            'label'                => 'nullable|string|max:255',
+            'amount'               => 'nullable|numeric|min:0|max:999999.99',
+            'apply_destination'    => 'nullable|boolean',
+            'destination'          => 'nullable|string|max:255',
+            'apply_travel_date'    => 'nullable|boolean',
+            'travel_date'          => 'nullable|date',
+            'apply_schedule'       => 'nullable|boolean',
+            'travel_schedule'      => 'nullable|string|max:255',
+            'apply_amount_to'      => 'nullable|in:none,public_transport_amount,other_travel_amount',
+        ]);
+
+        // 1. Actualizar datos del ticket
+        $attachment->update([
+            'category'     => 'receipt',
+            'receipt_type' => $validated['receipt_type'] ?? $attachment->receipt_type,
+            'label'        => array_key_exists('label', $validated) && $validated['label'] !== '' ? $validated['label'] : $attachment->label,
+            'amount'       => array_key_exists('amount', $validated) && $validated['amount'] !== null && $validated['amount'] !== '' ? (float) $validated['amount'] : $attachment->amount,
+        ]);
+
+        // 2. Actualizar campos faltantes / solicitados de la dieta y recalcular totales
+        $meta = $activity->metadata ?? [];
+        $allowanceChanged = false;
+
+        if ($request->boolean('apply_destination') && !empty($validated['destination'])) {
+            $meta['destination'] = $validated['destination'];
+            $allowanceChanged = true;
+        }
+        if ($request->boolean('apply_travel_date') && !empty($validated['travel_date'])) {
+            $meta['travel_date'] = $validated['travel_date'];
+            $allowanceChanged = true;
+        }
+        if ($request->boolean('apply_schedule') && !empty($validated['travel_schedule'])) {
+            $meta['travel_schedule'] = $validated['travel_schedule'];
+            $allowanceChanged = true;
+        }
+
+        $applyTarget = $validated['apply_amount_to'] ?? 'none';
+        $ticketAmount = isset($validated['amount']) && $validated['amount'] !== '' ? (float) $validated['amount'] : 0.0;
+        if ($applyTarget !== 'none' && $ticketAmount > 0) {
+            $currentVal = (float) ($meta[$applyTarget] ?? 0);
+            $meta[$applyTarget] = round($currentVal + $ticketAmount, 2);
+            $allowanceChanged = true;
+        }
+
+        if ($allowanceChanged) {
+            $defaults = UserAllowanceSetting::forUser($activity->creator ?? auth()->user());
+            $meta = AllowanceActivity::normalizeMetadataTotals($meta, $defaults);
+            $updatePayload = ['metadata' => $meta];
+            if ($request->boolean('apply_travel_date') && !empty($validated['travel_date'])) {
+                $updatePayload['scheduled_date'] = Carbon::parse($validated['travel_date']);
+            }
+            $activity->update($updatePayload);
+        }
+
+        if (class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
+            \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Datos extraídos por IA aplicados correctamente.',
+        ]);
+    }
+
+    /**
+     * Calcula la distancia por carretera entre el origen habitual del usuario (o personalizado) y el destino.
+     */
+    public function calculateDistance(Request $request, Team $team, RouteDistanceService $distanceService)
+    {
+        if (auth()->user()->cannot('view', $team) || !auth()->user()->hasAllowancesEnabledForTeam($team->id)) {
+            return response()->json(['success' => false, 'message' => 'Módulo de Dietas no habilitado para tu cuenta en este equipo.'], 403);
+        }
+
+        $validated = $request->validate([
+            'origin'        => 'nullable|string|max:255',
+            'destination'   => 'required|string|max:255',
+            'round_trip'    => 'nullable|boolean',
+            'trips'         => 'nullable|integer|min:1|max:60',
+            'force_refresh' => 'nullable|boolean',
+        ]);
+
+        $user = auth()->user();
+        $settings = UserAllowanceSetting::forUser($user);
+        $origin = trim((string) ($validated['origin'] ?? ''));
+        if ($origin === '') {
+            $origin = trim((string) ($settings->default_origin_address ?: $settings->municipality ?: $settings->entity_name ?: ''));
+        }
+
+        if ($origin === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Indica una dirección de origen o configúrala en «Mi Entidad, Escudo y Tarifas».',
+            ], 422);
+        }
+
+        try {
+            $roundTrip = $request->has('round_trip') ? $request->boolean('round_trip') : true;
+            $trips = (int) ($validated['trips'] ?? 1);
+            $forceRefresh = $request->boolean('force_refresh', false);
+
+            // 1. Reutilizar ruta ya guardada en la base de datos local (0 llamadas externas)
+            if (!$forceRefresh) {
+                $saved = AllowanceRoute::findForUser($user->id, $origin, $validated['destination']);
+                if ($saved) {
+                    $saved->increment('times_used');
+                    $saved->update(['last_used_at' => now()]);
+                    return response()->json([
+                        'success' => true,
+                        'route'   => $saved->toRoutePayload($roundTrip, $trips),
+                    ]);
+                }
+            }
+
+            // 2. Calcular ruta por carretera (Google Maps / OSRM + fallback Ax.ia) y guardarla en BD local
+            $route = $distanceService->calculate(
+                $origin,
+                $validated['destination'],
+                $roundTrip,
+                $trips,
+                $user,
+                $team->id
+            );
+
+            $saved = AllowanceRoute::remember($user->id, $origin, $validated['destination'], $route);
+            $route['from_database'] = false;
+            $route['saved_to_database'] = true;
+            $route['times_used'] = (int) $saved->times_used;
+
+            return response()->json([
+                'success' => true,
+                'route'   => $route,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'No se pudo calcular la ruta.',
+            ], 422);
+        }
+    }
+
+    /**
+     * Genera un único Dossier PDF con las dietas seleccionadas (portada resumen + 1 hoja oficial por dieta + anexo opcional de tickets).
+     */
+    public function batchPdf(Request $request, Team $team, AllowancePdfComposer $pdfComposer)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'ids'                    => 'required|array|min:1',
+            'ids.*'                  => 'integer',
+            'include_summary'        => 'nullable|boolean',
+            'include_tickets'        => 'nullable|boolean',
+            'include_accreditations' => 'nullable|boolean',
+            'inline'                 => 'nullable|boolean',
+        ]);
+
+        $user = auth()->user();
+        $isManager = $team->isManager($user);
+
+        $activities = $team->activities()
+            ->where('type', 'allowance')
+            ->whereIn('id', $validated['ids'])
+            ->with(['creator', 'attachments'])
+            ->visibleTo($user, $isManager)
+            ->get()
+            ->filter(fn(Activity $a) => $user->can('view', $a))
+            ->sortBy(fn(Activity $a) => data_get($a->metadata, 'travel_date') ?: $a->created_at?->format('Y-m-d'))
+            ->values();
+
+        if ($activities->isEmpty()) {
+            return back()->with('error', 'No se seleccionaron dietas válidas para imprimir.');
+        }
+
+        $includeSummary = $request->has('include_summary')
+            ? $request->boolean('include_summary')
+            : ($activities->count() > 1);
+        $includeTickets = $request->boolean('include_tickets', false);
+        $includeAccreditations = $request->boolean('include_accreditations', false);
+
+        $entries = [];
+        $logoCache = [];
+
+        foreach ($activities as $act) {
+            /** @var AllowanceActivity $sub */
+            $sub = $act->asSubtype();
+            $data = $sub->getAllowanceData();
+            $owner = $act->creator ?? $user;
+            $ownerKey = $owner ? $owner->id : 0;
+
+            if (!array_key_exists($ownerKey, $logoCache)) {
+                $logoCache[$ownerKey] = UserAllowanceSetting::forUser($owner)->logo_data_uri;
+            }
+
+            $entries[] = [
+                'uuid'        => $act->uuid,
+                'title'       => $act->title,
+                'data'        => $data,
+                'logoDataUri' => $logoCache[$ownerKey],
+                'ownerName'   => $owner?->name ?? '',
+            ];
+        }
+
+        $userSettings = UserAllowanceSetting::forUser($user);
+        $pdfBytes = Pdf::loadView('pdf.allowance-batch', [
+            'entries'            => $entries,
+            'includeSummary'     => $includeSummary,
+            'receiptAnnexes'     => [],
+            'userSettings'       => $userSettings,
+            'summaryLogoDataUri' => $userSettings->logo_data_uri,
+            'teamName'           => $team->name,
+            'generatedBy'        => $user,
+        ])->setPaper('a4', 'portrait')->output();
+
+        if ($includeTickets || $includeAccreditations) {
+            $annexItems = $this->collectComposerAttachments($activities, $includeTickets, $includeAccreditations);
+            if (!empty($annexItems)) {
+                $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
+            }
+        }
+
+        $filename = 'dossier-dietas-' . count($entries) . '-registros-' . date('Ymd-His') . '.pdf';
+        $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
+
+        return response($pdfBytes, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
+        ]);
+    }
+
+    /**
+     * Prepara los tickets y/o documentos acreditativos (imágenes y PDFs) para fusionarlos al PDF final.
+     */
+    protected function collectComposerAttachments($activities, bool $includeTickets, bool $includeAccreditations): array
+    {
+        $items = [];
+        $receiptTypes = AllowanceActivity::RECEIPT_TYPES;
+        $accreditationTypes = AllowanceActivity::ACCREDITATION_TYPES;
+
+        foreach ($activities as $act) {
+            if ($includeTickets) {
+                foreach ($act->attachments->where('category', 'receipt') as $att) {
+                    $items[] = [
+                        'section'         => 'receipt',
+                        'allowance_title' => $act->title,
+                        'label'           => $att->label ?: $att->file_name,
+                        'type_label'      => $receiptTypes[$att->receipt_type] ?? 'Ticket / Justificante',
+                        'amount'          => $att->amount !== null ? (float) $att->amount : null,
+                        'is_image'        => $att->isImage(),
+                        'is_pdf'          => $att->isPdf(),
+                        'disk'            => $att->disk,
+                        'file_path'       => $att->file_path,
+                        'mime_type'       => $att->mime_type,
+                    ];
+                }
+            }
+            if ($includeAccreditations) {
+                foreach ($act->attachments->where('category', 'accreditation') as $att) {
+                    $items[] = [
+                        'section'         => 'accreditation',
+                        'allowance_title' => $act->title,
+                        'label'           => $att->label ?: $att->file_name,
+                        'type_label'      => $accreditationTypes[$att->receipt_type] ?? 'Documento acreditativo',
+                        'amount'          => null,
+                        'is_image'        => $att->isImage(),
+                        'is_pdf'          => $att->isPdf(),
+                        'disk'            => $att->disk,
+                        'file_path'       => $att->file_path,
+                        'mime_type'       => $att->mime_type,
+                    ];
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Exporta las dietas seleccionadas a CSV/Excel.
+     */
+    public function batchCsv(Request $request, Team $team)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'ids'   => 'required|array|min:1',
+            'ids.*' => 'integer',
+        ]);
+
+        $user = auth()->user();
+        $isManager = $team->isManager($user);
+
+        $activities = $team->activities()
+            ->where('type', 'allowance')
+            ->whereIn('id', $validated['ids'])
+            ->with(['creator', 'attachments'])
+            ->visibleTo($user, $isManager)
+            ->get()
+            ->filter(fn(Activity $a) => $user->can('view', $a))
+            ->sortBy(fn(Activity $a) => data_get($a->metadata, 'travel_date') ?: $a->created_at?->format('Y-m-d'))
+            ->values();
+
+        $filename = 'dietas-seleccionadas-' . count($activities) . '-' . date('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($activities) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [
+                'Fecha viaje', 'Asunto / Evento', 'Destino', 'Beneficiario', 'Entidad', 'Estado',
+                'Km', 'Vehículo propio (€)', 'Transporte público (€)', 'Otros desplaz. (€)', 'Total A (€)',
+                'Media dieta (€)', 'Dieta entera (€)', 'Pernoctar (€)', 'Total B (€)', 'TOTAL A+B (€)',
+                'Nº Tickets', 'Fecha presentación', 'Fecha cobro',
+            ], ';');
+
+            foreach ($activities as $act) {
+                $d = $act->asSubtype()->getAllowanceData();
+                $st = $act->status_value ?: 'pending';
+                fputcsv($out, [
+                    $d['travel_date'] ?? '',
+                    $act->title,
+                    $d['destination'] ?? '',
+                    trim(($d['beneficiary_treatment'] ?? '') . ' ' . ($d['beneficiary_name'] ?? '')),
+                    $d['entity_name'] ?? '',
+                    AllowanceActivity::STATUS_LABELS[$st] ?? $st,
+                    number_format((float) ($d['distance_km'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['own_vehicle_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['public_transport_amount'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['other_travel_amount'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['total_a'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['half_diet_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['full_diet_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['overnight_total'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['total_b'] ?? 0), 2, ',', ''),
+                    number_format((float) ($d['total_amount'] ?? 0), 2, ',', ''),
+                    $act->attachments->where('category', 'receipt')->count(),
+                    !empty($d['submitted_at']) ? Carbon::parse($d['submitted_at'])->format('d/m/Y') : '',
+                    !empty($d['paid_at']) ? Carbon::parse($d['paid_at'])->format('d/m/Y') : '',
+                ], ';');
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Actualiza el estado de múltiples dietas seleccionadas en bloque (y sincroniza con CTH).
+     */
+    public function batchStatus(Request $request, Team $team)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'ids'    => 'required|array|min:1',
+            'ids.*'  => 'integer',
+            'status' => 'required|in:pending,submitted,paid,cancelled',
+        ]);
+
+        $user = auth()->user();
+        $newStatus = $validated['status'];
+        $progress = match ($newStatus) {
+            'paid', 'cancelled' => 100,
+            'submitted'         => 50,
+            default             => 0,
+        };
+
+        $activities = $team->activities()
+            ->where('type', 'allowance')
+            ->whereIn('id', $validated['ids'])
+            ->get()
+            ->filter(fn(Activity $a) => $user->can('update', $a));
+
+        $updated = 0;
+        foreach ($activities as $activity) {
+            $meta = $activity->metadata ?? [];
+            if ($newStatus === 'submitted' && empty($meta['submitted_at'])) {
+                $meta['submitted_at'] = now()->toIso8601String();
+            } elseif ($newStatus === 'paid') {
+                if (empty($meta['submitted_at'])) $meta['submitted_at'] = now()->toIso8601String();
+                if (empty($meta['paid_at'])) $meta['paid_at'] = now()->toIso8601String();
+            } elseif ($newStatus === 'pending') {
+                $meta['submitted_at'] = null;
+                $meta['paid_at'] = null;
+            }
+
+            $activity->update([
+                'status'              => ['value' => $newStatus],
+                'progress_percentage' => $progress,
+                'metadata'            => $meta,
+            ]);
+
+            if (method_exists($activity, 'syncKanbanColumn')) {
+                $activity->syncKanbanColumn();
+            }
+
+            if (class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
+                \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
+            }
+            $updated++;
+        }
+
+        $label = AllowanceActivity::STATUS_LABELS[$newStatus] ?? $newStatus;
+        return back()->with('success', "Se actualizaron {$updated} dieta(s) al estado \"{$label}\".");
+    }
+
+    /**
+     * Construye los datos filtrados y KPIs para los informes de dietas.
+     */
+    protected function buildReportQuery(Request $request, Team $team): array
+    {
+        $user = auth()->user();
+        $isManager = $team->isManager($user);
+
+        $filters = [
+            'from'    => $request->input('from', now()->startOfYear()->format('Y-m-d')),
+            'to'      => $request->input('to', now()->endOfYear()->format('Y-m-d')),
+            'status'  => $request->input('status', ''),
+            'user_id' => $request->input('user_id', ''),
+            'search'  => trim((string) $request->input('search', '')),
+        ];
+
+        $query = $team->activities()
+            ->where('type', 'allowance')
+            ->with(['creator', 'attachments'])
+            ->visibleTo($user, $isManager);
+
+        if (!$isManager) {
+            $query->where(function ($q) use ($user) {
+                $q->where('created_by_id', $user->id)
+                  ->orWhereHas('assignedTo', fn($sq) => $sq->where('users.id', $user->id));
+            });
+        } elseif (!empty($filters['user_id'])) {
+            $uid = (int) $filters['user_id'];
+            $query->where(function ($q) use ($uid) {
+                $q->where('created_by_id', $uid)
+                  ->orWhereHas('assignedTo', fn($sq) => $sq->where('users.id', $uid));
+            });
+        }
+
+        if (!empty($filters['status'])) {
+            $query->whereJsonContains('status->value', $filters['status']);
+        }
+
+        if (!empty($filters['search'])) {
+            $s = $filters['search'];
+            $query->where(function ($q) use ($s) {
+                $q->where('title', 'like', "%{$s}%")
+                  ->orWhere('description', 'like', "%{$s}%")
+                  ->orWhere('metadata->destination', 'like', "%{$s}%")
+                  ->orWhere('metadata->entity_name', 'like', "%{$s}%");
+            });
+        }
+
+        $activities = $query->orderByDesc('created_at')->get();
+
+        $fromDate = !empty($filters['from']) ? Carbon::parse($filters['from'])->startOfDay() : null;
+        $toDate   = !empty($filters['to']) ? Carbon::parse($filters['to'])->endOfDay() : null;
+
+        $items = $activities->map(function (Activity $activity) {
+            /** @var AllowanceActivity $sub */
+            $sub = $activity->asSubtype();
+            $data = $sub->getAllowanceData();
+            $travelDate = !empty($data['travel_date'])
+                ? Carbon::parse($data['travel_date'])
+                : $activity->created_at;
+
+            $receipts = $activity->attachments->where('category', 'receipt');
+            $accreditations = $activity->attachments->where('category', 'accreditation');
+            $generalAttachments = $activity->attachments->filter(fn($a) => !in_array($a->category ?? 'attachment', ['receipt', 'accreditation'], true));
+
+            return [
+                'activity'             => $activity,
+                'data'                 => $data,
+                'status'               => $activity->status_value ?: 'pending',
+                'travel_date_obj'      => $travelDate,
+                'receipts_count'       => $receipts->count(),
+                'receipts_sum'         => round((float) $receipts->sum('amount'), 2),
+                'accreditations_count' => $accreditations->count(),
+                'attachments_count'    => $generalAttachments->count(),
+            ];
+        })->filter(function (array $item) use ($fromDate, $toDate) {
+            $d = $item['travel_date_obj'];
+            if ($fromDate && $d->lt($fromDate)) return false;
+            if ($toDate && $d->gt($toDate)) return false;
+            return true;
+        })->sortByDesc(fn($item) => $item['travel_date_obj']->timestamp)->values();
+
+        $kpis = [
+            'count'            => $items->count(),
+            'total_amount'     => round($items->sum(fn($i) => (float) ($i['data']['total_amount'] ?? 0)), 2),
+            'total_a'          => round($items->sum(fn($i) => (float) ($i['data']['total_a'] ?? 0)), 2),
+            'total_b'          => round($items->sum(fn($i) => (float) ($i['data']['total_b'] ?? 0)), 2),
+            'total_km'         => round($items->sum(fn($i) => (float) ($i['data']['distance_km'] ?? 0)), 2),
+            'pending_count'    => $items->where('status', 'pending')->count(),
+            'pending_amount'   => round($items->where('status', 'pending')->sum(fn($i) => (float) ($i['data']['total_amount'] ?? 0)), 2),
+            'submitted_count'  => $items->where('status', 'submitted')->count(),
+            'submitted_amount' => round($items->where('status', 'submitted')->sum(fn($i) => (float) ($i['data']['total_amount'] ?? 0)), 2),
+            'paid_count'       => $items->where('status', 'paid')->count(),
+            'paid_amount'      => round($items->where('status', 'paid')->sum(fn($i) => (float) ($i['data']['total_amount'] ?? 0)), 2),
+        ];
+
+        return [$items, $filters, $kpis];
+    }
+}

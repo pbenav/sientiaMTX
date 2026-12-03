@@ -1,0 +1,230 @@
+{
+    "type": "allowance",
+    "display_name": "Dietas y desplazamientos",
+    "description": "Gestión de dietas por viajes, congresos, comisiones de servicio, tickets justificantes e informes de liquidación",
+    "icon": "icon-allowance",
+    "color": "#0d9488",
+    "properties": {
+        "title": {
+            "type": "string",
+            "required": true,
+            "max_length": 255,
+            "searchable": true
+        },
+        "description": {
+            "type": "text",
+            "required": false,
+            "max_length": 1000000,
+            "searchable": true
+        },
+        "status": {
+            "type": "string",
+            "required": false,
+            "default": "pending",
+            "enum": [
+                "pending",
+                "submitted",
+                "paid",
+                "cancelled"
+            ]
+        },
+        "destination": {
+            "type": "string",
+            "required": false
+        },
+        "travel_date": {
+            "type": "string",
+            "required": false
+        },
+        "travel_end_date": {
+            "type": "string",
+            "required": false
+        },
+        "travel_schedule": {
+            "type": "string",
+            "required": false
+        },
+        "issue_date": {
+            "type": "string",
+            "required": false
+        },
+        "beneficiary_treatment": {
+            "type": "string",
+            "required": false,
+            "default": "D./Dña."
+        },
+        "beneficiary_name": {
+            "type": "string",
+            "required": false
+        },
+        "beneficiary_role": {
+            "type": "string",
+            "required": false
+        },
+        "authorizer_treatment": {
+            "type": "string",
+            "required": false
+        },
+        "authorizer_name": {
+            "type": "string",
+            "required": false
+        },
+        "authorizer_role": {
+            "type": "string",
+            "required": false
+        },
+        "entity_name": {
+            "type": "string",
+            "required": false
+        },
+        "municipality": {
+            "type": "string",
+            "required": false
+        },
+        "left_signature_label": {
+            "type": "string",
+            "required": false
+        },
+        "right_signature_label": {
+            "type": "string",
+            "required": false
+        },
+        "distance_km": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "km_rate": {
+            "type": "number",
+            "required": false,
+            "default": 0.26
+        },
+        "vehicle_plate": {
+            "type": "string",
+            "required": false
+        },
+        "own_vehicle_total": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "public_transport_amount": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "other_travel_amount": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "total_a": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "has_allowance_right": {
+            "type": "boolean",
+            "required": false,
+            "default": true
+        },
+        "half_diet_days": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "half_diet_rate": {
+            "type": "number",
+            "required": false,
+            "default": 20.42
+        },
+        "half_diet_total": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "full_diet_days": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "full_diet_rate": {
+            "type": "number",
+            "required": false,
+            "default": 40.82
+        },
+        "full_diet_total": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "overnight_days": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "overnight_rate": {
+            "type": "number",
+            "required": false,
+            "default": 64.27
+        },
+        "overnight_total": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "total_b": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "total_amount": {
+            "type": "number",
+            "required": false,
+            "default": 0
+        },
+        "submitted_at": {
+            "type": "string",
+            "required": false
+        },
+        "paid_at": {
+            "type": "string",
+            "required": false
+        },
+        "cth_synced_at": {
+            "type": "string",
+            "required": false
+        }
+    },
+    "states": {
+        "pending": {
+            "transitions": ["submitted", "paid", "cancelled"]
+        },
+        "submitted": {
+            "transitions": ["paid", "pending", "cancelled"]
+        },
+        "paid": {
+            "transitions": ["submitted"]
+        },
+        "cancelled": {
+            "transitions": ["pending"]
+        }
+    },
+    "conversions": {
+        "allowed_targets": ["task", "document"],
+        "property_mapping": {
+            "title": "title",
+            "description": "description"
+        },
+        "preserve_metadata": ["tags", "assignments", "attachments"]
+    },
+    "actions": {
+        "create": true,
+        "update": true,
+        "delete": true,
+        "convert": true,
+        "archive": true,
+        "assign": true,
+        "rate": false
+    }
+}

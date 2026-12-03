@@ -414,7 +414,7 @@
                             </span>
                             <h3 class="text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">{{ __('Control de Accesos') }}</h3>
                         </div>
-                        <div class="grid grid-cols-1 lg:grid-cols-4 md:grid-cols-2 gap-4">
+                        <div class="grid grid-cols-1 lg:grid-cols-5 md:grid-cols-2 gap-4">
                             <!-- WhatsApp -->
                             <div class="bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700/50 rounded-xl p-4 flex flex-col justify-between gap-3 shadow-sm hover:shadow-md transition-shadow">
                                 <div>
@@ -471,6 +471,21 @@
                                         <input type="hidden" name="settings[surveys_enabled]" value="0">
                                         <input type="checkbox" name="settings[surveys_enabled]" value="1" class="sr-only peer" {{ ($team->settings['surveys_enabled'] ?? false) ? 'checked' : '' }}>
                                         <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-blue-500"></div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Dietas y Desplazamientos -->
+                            <div class="bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700/50 rounded-xl p-4 flex flex-col justify-between gap-3 shadow-sm hover:shadow-md transition-shadow">
+                                <div>
+                                    <span class="text-[10px] font-black text-gray-700 dark:text-gray-300 uppercase tracking-widest block">Dietas</span>
+                                    <span class="text-[9px] text-gray-400 font-medium">Viajes y justificantes</span>
+                                </div>
+                                <div class="flex justify-end mt-auto pt-2 border-t border-gray-50 dark:border-gray-700/50">
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="hidden" name="settings[allowances_enabled]" value="0">
+                                        <input type="checkbox" name="settings[allowances_enabled]" value="1" class="sr-only peer" {{ ($team->settings['allowances_enabled'] ?? false) ? 'checked' : '' }}>
+                                        <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-teal-500"></div>
                                     </label>
                                 </div>
                             </div>

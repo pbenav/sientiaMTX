@@ -24,6 +24,7 @@
                             @case('agreement') ⚖️ {{ __('activities.types.agreement') }} @break
                             @case('meeting') 🎥 {{ __('activities.types.meeting') }} @break
                             @case('reminder') 🔔 {{ __('activities.types.reminder') }} @break
+                            @case('allowance') 💼 {{ __('activities.types.allowance') }} @break
                             @default {{ ucfirst($type) }}
                         @endswitch
                     </span>
@@ -139,6 +140,8 @@
                         <label class="block text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-400 mb-2">Colección de Enlaces</label>
                         <x-link-crud :initialLinks="old('metadata.links', [])" />
                     </div>
+                @elseif ($type === 'allowance')
+                    @include('teams.activities.types.allowance.fields')
                 @elseif ($type === 'agreement')
                     <!-- DECISIÓN ESPECÍFICO -->
                     <div class="bg-gray-50/50 dark:bg-gray-800/20 border border-gray-150 dark:border-gray-800 rounded-3xl p-6 mb-6">

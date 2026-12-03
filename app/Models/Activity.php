@@ -118,15 +118,16 @@ class Activity extends Model
         'document'  => \App\Models\Activities\DocumentActivity::class,
         'note'      => \App\Models\Activities\NoteActivity::class,
         'link'      => \App\Models\Activities\LinkActivity::class,
-        'agreement'  => \App\Models\Activities\AgreementActivity::class,
+        'agreement' => \App\Models\Activities\AgreementActivity::class,
         'meeting'   => \App\Models\Activities\MeetingActivity::class,
         'reminder'  => \App\Models\Activities\ReminderActivity::class,
+        'allowance' => \App\Models\Activities\AllowanceActivity::class,
     ];
 
     /**
      * Tipos que pueden aparecer en el Kanban (Flujo de trabajo / Estados).
      */
-    public const KANBAN_TYPES = ['task', 'agreement', 'meeting', 'reminder', 'document', 'note'];
+    public const KANBAN_TYPES = ['task', 'agreement', 'meeting', 'reminder', 'document', 'note', 'allowance'];
 
     /**
      * Tipos que pueden aparecer en la Matriz Eisenhower (Priorización por urgencia/importancia).
@@ -136,7 +137,7 @@ class Activity extends Model
     /**
      * Tipos que aparecen en el Gantt (Línea de tiempo / Fechas).
      */
-    public const GANTT_TYPES  = ['task', 'meeting', 'reminder', 'document', 'agreement'];
+    public const GANTT_TYPES  = ['task', 'meeting', 'reminder', 'document', 'agreement', 'allowance'];
 
     /**
      * Estados considerados concluidos o maduros por tipo de actividad.
@@ -151,13 +152,14 @@ class Activity extends Model
         'note'      => ['final', 'archived', 'completed', 'cancelled'],
         'agreement' => ['implemented', 'rejected', 'superseded', 'approved', 'completed', 'cancelled', 'archived'],
         'meeting'   => ['completed', 'cancelled', 'archived'],
+        'allowance' => ['paid', 'cancelled', 'archived'],
     ];
 
     /**
      * Lista aplanada de todos los estados terminales.
      */
     public const ALL_CONCLUDED_STATUSES = [
-        'completed', 'cancelled', 'published', 'archived', 'dismissed', 'triggered', 'broken', 'final', 'implemented', 'superseded', 'approved', 'rejected'
+        'completed', 'cancelled', 'published', 'archived', 'dismissed', 'triggered', 'broken', 'final', 'implemented', 'superseded', 'approved', 'rejected', 'paid'
     ];
 
     // ─── Atributos ────────────────────────────────────────────────────────────
@@ -237,6 +239,7 @@ class Activity extends Model
                     'agreement' => 'proposed',
                     'meeting'   => 'scheduled',
                     'reminder'  => 'pending',
+                    'allowance' => 'pending',
                     default     => 'pending',
                 };
                 $activity->status = ['value' => $defaultValue];
@@ -613,6 +616,26 @@ class Activity extends Model
     }
 
     /**
+     * Tickets y justificantes (dietas y desplazamientos).
+     */
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(ActivityAttachment::class, 'activity_id')
+            ->where('category', 'receipt');
+    }
+
+    /**
+     * Adjuntos generales (excluyendo tickets/justificantes).
+     */
+    public function generalAttachments(): HasMany
+    {
+        return $this->hasMany(ActivityAttachment::class, 'activity_id')
+            ->where(function ($q) {
+                $q->whereNull('category')->orWhere('category', 'attachment');
+            });
+    }
+
+    /**
      * Historial de tramitaciones/circuitos de esta actividad.
      *
      * @return MorphMany<\App\Models\CircuitExecution, $this>
@@ -921,6 +944,7 @@ class Activity extends Model
             'document' => 'gantt-document',
             'reminder' => 'gantt-reminder',
             'agreement' => 'gantt-decision',
+            'allowance' => 'gantt-allowance',
             default    => 'gantt-default',
         };
     }

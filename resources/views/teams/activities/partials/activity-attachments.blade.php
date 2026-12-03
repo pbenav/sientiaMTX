@@ -158,11 +158,17 @@
 
 
 
-                @if ($allAttachments->isEmpty())
+                @php
+                    $displayedAttachments = ($activity->type === 'allowance')
+                        ? $allAttachments->filter(fn($att) => !in_array($att->category ?? 'attachment', ['receipt', 'accreditation'], true))->values()
+                        : $allAttachments;
+                @endphp
+
+                @if ($displayedAttachments->isEmpty())
                     <p class="text-xs text-gray-400 italic">{{ __('activities.no_attachments') }}</p>
                 @else
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        @foreach ($allAttachments as $attachment)
+                        @foreach ($displayedAttachments as $attachment)
                             @php 
                                 $isFromMe = $attachment->uploaded_by_id === auth()->id();
                                 $isTaskType = true; // Always true for ActivityAttachment

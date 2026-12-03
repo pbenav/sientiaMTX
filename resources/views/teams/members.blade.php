@@ -103,6 +103,16 @@
                                 </button>
                             </form>
                             @endif
+                            <!-- Dietas Bulk Actions -->
+                            @if($team->settings['allowances_enabled'] ?? false)
+                            <form method="POST" action="{{ route('teams.updateAllMembersAllowances', $team) }}">
+                                @csrf @method('PATCH')
+                                <input type="hidden" name="allow" value="1">
+                                <button type="submit" class="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/30 dark:hover:bg-teal-900/40 border border-teal-150 dark:border-teal-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-teal-600 dark:text-teal-400 transition-all select-none" title="Habilitar Dietas para todos los miembros">
+                                    + Dietas
+                                </button>
+                            </form>
+                            @endif
                             <form method="POST" action="{{ route('teams.revokeAllMembersPermissions', $team) }}" class="ml-2">
                                 @csrf @method('PATCH')
                                 <button type="submit" class="px-3 py-1.5 bg-gray-50 hover:bg-gray-100 dark:bg-gray-850 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700/85 rounded-xl text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 transition-all select-none" title="{{ __('teams.revoke_all_modules') }}">
@@ -369,6 +379,18 @@
                                          </label>
                                      </form>
                                      @endif
+
+                                     @if($team->settings['allowances_enabled'] ?? false)
+                                     <form method="POST" action="{{ route('teams.updateMemberAllowances', [$team, $member]) }}" class="shrink-0">
+                                         @csrf @method('PATCH')
+                                         <label class="relative inline-flex items-center cursor-pointer" title="Permitir gestionar Dietas y Desplazamientos a este miembro">
+                                             <input type="hidden" name="allow_allowances" value="0">
+                                             <input type="checkbox" name="allow_allowances" value="1" onchange="this.form.submit()" class="sr-only peer" {{ ($member->pivot->allow_allowances ?? false) ? 'checked' : '' }}>
+                                             <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-teal-500"></div>
+                                             <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">Dietas</span>
+                                         </label>
+                                     </form>
+                                     @endif
                                  </div>
                              @else
                                  <div class="flex items-center gap-1 shrink-0">
@@ -385,6 +407,11 @@
                                     @if(($team->settings['microsites_enabled'] ?? false) && ($member->pivot->allow_microsites ?? false))
                                         <span class="px-2.5 py-1 bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 text-[9px] font-black uppercase tracking-wider rounded-lg border border-pink-150 dark:border-pink-800/80 shadow-sm shrink-0 select-none">
                                             {{ __("Microsites") }}
+                                        </span>
+                                    @endif
+                                    @if(($team->settings['allowances_enabled'] ?? false) && ($member->pivot->allow_allowances ?? false))
+                                        <span class="px-2.5 py-1 bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 text-[9px] font-black uppercase tracking-wider rounded-lg border border-teal-150 dark:border-teal-800/80 shadow-sm shrink-0 select-none">
+                                            Dietas
                                         </span>
                                     @endif
                                 </div>

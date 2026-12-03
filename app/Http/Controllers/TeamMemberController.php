@@ -265,6 +265,20 @@ class TeamMemberController extends Controller
     }
 
     /**
+     * Update member's allowances permissions
+     */
+    public function updateAllowances(Request $request, Team $team, User $user)
+    {
+        $this->authorize('manageMembers', $team);
+
+        $team->members()->updateExistingPivot($user->id, [
+            'allow_allowances' => $request->boolean('allow_allowances')
+        ]);
+
+        return back()->with('success', 'Permisos de Dietas y Desplazamientos actualizados para el miembro.');
+    }
+
+    /**
      * Habilitar o deshabilitar cita previa para TODOS los miembros del equipo masivamente
      */
     public function updateAllAppointments(Request $request, Team $team)
@@ -331,6 +345,28 @@ class TeamMemberController extends Controller
     }
 
     /**
+     * Habilitar o deshabilitar dietas y desplazamientos para TODOS los miembros del equipo masivamente
+     */
+    public function updateAllAllowances(Request $request, Team $team)
+    {
+        $this->authorize('manageMembers', $team);
+
+        $allow = $request->boolean('allow');
+        $memberIds = $team->members()->pluck('users.id')->toArray();
+
+        if (!empty($memberIds)) {
+            foreach ($memberIds as $id) {
+                $team->members()->updateExistingPivot($id, [
+                    'allow_allowances' => $allow
+                ]);
+            }
+        }
+
+        $statusText = $allow ? 'habilitado' : 'deshabilitado';
+        return back()->with('success', "Se ha {$statusText} el acceso a Dietas y Desplazamientos para todos los miembros del equipo.");
+    }
+
+    /**
      * Deshabilitar todos los módulos (citas, micrositios, encuestas) para TODOS los miembros del equipo masivamente
      */
     public function revokeAllPermissions(Request $request, Team $team)
@@ -344,12 +380,13 @@ class TeamMemberController extends Controller
                 $team->members()->updateExistingPivot($id, [
                     'allow_appointments' => false,
                     'allow_microsites' => false,
-                    'allow_surveys' => false
+                    'allow_surveys' => false,
+                    'allow_allowances' => false
                 ]);
             }
         }
 
-        return back()->with('success', "Se han revocado todos los accesos (Citas Previas, Micrositios y Encuestas) para todos los miembros del equipo.");
+        return back()->with('success', "Se han revocado todos los accesos (Citas Previas, Micrositios, Encuestas y Dietas) para todos los miembros del equipo.");
     }
 
     /**

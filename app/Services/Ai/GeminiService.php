@@ -609,6 +609,135 @@ MS;
         return [];
     }
 
+    /**
+     * Analiza un ticket o justificante (imagen o PDF) de una dieta/desplazamiento con Gemini
+     * y extrae datos estructurados del ticket y posibles campos faltantes de la dieta.
+     */
+    public function analyzeAllowanceReceipt(string $absolutePath, string $mimeType, array $currentAllowanceData = []): array
+    {
+        if (empty($this->apiKey)) {
+            throw new \RuntimeException('No hay ninguna clave API de Gemini configurada en Ax.ia para este equipo o usuario.');
+        }
+
+        if (!is_file($absolutePath) || !is_readable($absolutePath)) {
+            throw new \RuntimeException('No se pudo leer el archivo del justificante en el servidor.');
+        }
+
+        $mime = strtolower(trim($mimeType));
+        if (!str_starts_with($mime, 'image/') && $mime !== 'application/pdf') {
+            throw new \RuntimeException('Solo se pueden analizar con IA imágenes (JPG, PNG, WebP) o archivos PDF.');
+        }
+
+        $bytes = str_starts_with($mime, 'image/')
+            ? $this->resizeImageIfNeeded($absolutePath, $mime)
+            : file_get_contents($absolutePath);
+
+        if ($bytes === false || strlen($bytes) === 0) {
+            throw new \RuntimeException('El archivo del justificante está vacío.');
+        }
+
+        $contextJson = json_encode([
+            'title'                   => $currentAllowanceData['title'] ?? '',
+            'destination'             => $currentAllowanceData['destination'] ?? '',
+            'travel_date'             => $currentAllowanceData['travel_date'] ?? '',
+            'travel_schedule'         => $currentAllowanceData['travel_schedule'] ?? '',
+            'public_transport_amount' => (float) ($currentAllowanceData['public_transport_amount'] ?? 0),
+            'other_travel_amount'     => (float) ($currentAllowanceData['other_travel_amount'] ?? 0),
+            'distance_km'             => (float) ($currentAllowanceData['distance_km'] ?? 0),
+        ], JSON_UNESCAPED_UNICODE);
+
+        $systemInstruction = <<<SYS
+Eres Ax.ia, especialista contable y administrativa en España para liquidación de dietas y gastos de desplazamiento (RD 462/2002 y administración pública/privada).
+Analiza el ticket, factura o justificante adjunto y devuelve ÚNICAMENTE un objeto JSON válido siguiendo exactamente el esquema solicitado.
+Reglas:
+- Si un dato no aparece claramente en el documento, devuelve cadena vacía "" o null (nunca inventes datos).
+- "amount" debe ser el importe TOTAL pagado en euros (número decimal con punto, p. ej. 14.50). Si es un certificado de asistencia sin importe, devuelve null.
+- "receipt_type" debe ser exactamente uno de: fuel, toll, parking, transport, meal, lodging, registration, attendance, other.
+- "suggested_allowance_field" indica en qué campo del desplazamiento encajaría sumar este importe:
+  * "public_transport_amount" si es tren, AVE, autobús, metro, taxi, avión o billete de transporte público.
+  * "other_travel_amount" si es peaje o aparcamiento/parking.
+  * "none" para comidas, hoteles, combustible (el kilometraje ya va por km), inscripciones o certificados sin traslado directo al bloque A.
+- "label" debe ser una etiqueta corta y clara en español (máx. 70 caracteres), p. ej. "Peaje AP-46 Las Pedrizas" o "Billete AVE Granada-Madrid".
+- "receipt_date" y "travel_date" en formato YYYY-MM-DD si constan en el documento.
+- "destination" solo la ciudad/localidad detectada en el justificante.
+SYS;
+
+        $prompt = "Analiza este ticket/justificante adjunto y extrae toda la información relevante para completar tanto el ticket como los datos que falten en la dieta actual.\nContexto actual de la dieta: {$contextJson}";
+
+        $schema = [
+            'type' => 'OBJECT',
+            'properties' => [
+                'receipt_type' => [
+                    'type' => 'STRING',
+                    'enum' => ['fuel', 'toll', 'parking', 'transport', 'meal', 'lodging', 'registration', 'attendance', 'other'],
+                    'description' => 'Categoría del ticket o justificante.',
+                ],
+                'label' => [
+                    'type' => 'STRING',
+                    'description' => 'Concepto breve y descriptivo del justificante en español.',
+                ],
+                'merchant' => [
+                    'type' => 'STRING',
+                    'description' => 'Nombre del comercio, empresa o entidad emisora.',
+                ],
+                'amount' => [
+                    'type' => 'NUMBER',
+                    'nullable' => true,
+                    'description' => 'Importe total en euros (null si no tiene importe).',
+                ],
+                'receipt_date' => [
+                    'type' => 'STRING',
+                    'description' => 'Fecha del ticket en formato YYYY-MM-DD o vacío.',
+                ],
+                'destination' => [
+                    'type' => 'STRING',
+                    'description' => 'Localidad/ciudad detectada en el justificante o vacío.',
+                ],
+                'travel_schedule' => [
+                    'type' => 'STRING',
+                    'description' => 'Horario detectado (ej. de 08:30 a 19:00 horas) o vacío.',
+                ],
+                'suggested_allowance_field' => [
+                    'type' => 'STRING',
+                    'enum' => ['public_transport_amount', 'other_travel_amount', 'none'],
+                    'description' => 'Campo del bloque A de desplazamiento al que corresponde sumar este importe, o none.',
+                ],
+                'summary' => [
+                    'type' => 'STRING',
+                    'description' => 'Resumen breve en 1 frase en español de lo que se ha leído del documento.',
+                ],
+            ],
+            'required' => ['receipt_type', 'label', 'suggested_allowance_field', 'summary'],
+        ];
+
+        $parts = [
+            [
+                'inlineData' => [
+                    'mimeType' => $mime,
+                    'data'     => base64_encode($bytes),
+                ],
+            ],
+            [
+                'text' => $prompt,
+            ],
+        ];
+
+        $raw = $this->callGemini($this->targetModel, $parts, false, $systemInstruction, false, true, $schema);
+        $clean = trim($raw);
+        if (str_starts_with($clean, '```')) {
+            $clean = preg_replace('/^```(?:json)?\s*/i', '', $clean);
+            $clean = preg_replace('/\s*```$/', '', $clean);
+        }
+
+        $decoded = json_decode(trim($clean), true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+            Log::warning('Ax.ia analyzeAllowanceReceipt non-JSON response', ['raw' => mb_substr($raw, 0, 500)]);
+            throw new \RuntimeException('La IA no devolvió una respuesta estructurada válida. Inténtalo de nuevo.');
+        }
+
+        return $decoded;
+    }
+
     public function generateMotivationalPhrase(int $taskCount, string $userName, string $locale): string
     {
         $system = "Eres Ax.ia. Tu única función ahora es motivar al usuario con una frase corta.";

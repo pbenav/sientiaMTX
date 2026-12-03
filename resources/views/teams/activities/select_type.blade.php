@@ -125,6 +125,19 @@
                 <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-2">{{ __('activities.types.reminder') }}</h3>
                 <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{{ __('Set up automatic reminders with timely alerts for team members about important dates or events.') }}</p>
             </a>
+
+            @if(auth()->user()->hasAllowancesEnabledForTeam($team->id))
+            <!-- Dietas y desplazamientos / Allowance -->
+            <a href="{{ route('teams.activities.create', [$team, 'type' => 'allowance', 'expediente_id' => request('expediente_id')]) }}"
+                class="group relative overflow-hidden bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-6 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+                <div class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 rounded-full bg-teal-500/10 dark:bg-teal-500/5 group-hover:scale-150 transition-all duration-500"></div>
+                <div class="w-12 h-12 rounded-2xl bg-teal-500/10 dark:bg-teal-500/20 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-6 text-2xl">
+                    💼
+                </div>
+                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-2">{{ __('activities.types.allowance') }}</h3>
+                <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{{ __('Gestiona dietas por viajes, congresos y desplazamientos, sube tickets y justificantes diferenciados, genera el PDF oficial y controla su estado (pendiente, presentada, cobrada).') }}</p>
+            </a>
+            @endif
         </div>
     </div>
 </x-app-layout>

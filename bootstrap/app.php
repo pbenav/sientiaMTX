@@ -39,6 +39,8 @@ return Application::configure(basePath: dirname(__DIR__))
             '/onlyoffice/activity-callback/*',
             '/api/s2s/sync-workday',
             '/api/s2s/sync-history',
+            '/api/s2s/sync-allowance',
+            '/api/s2s/sync-allowance-settings',
         ]);
 
         $trusted = env('TRUSTED_PROXIES', '*');

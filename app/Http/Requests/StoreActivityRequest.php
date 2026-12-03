@@ -108,6 +108,11 @@ class StoreActivityRequest extends FormRequest
             'metadata.*' => 'nullable',
             'attachments' => 'nullable|array',
             'attachments.*' => 'file|max:' . (UploadedFile::getMaxFilesize() / 1024),
+            'receipt_files' => 'nullable|array',
+            'receipt_files.*' => 'file|max:' . (UploadedFile::getMaxFilesize() / 1024),
+            'receipt_type' => 'nullable|string|max:64',
+            'receipt_amount' => 'nullable|numeric|min:0|max:999999.99',
+            'receipt_label' => 'nullable|string|max:255',
             'drive_attachments' => 'nullable|string',
         ];
 

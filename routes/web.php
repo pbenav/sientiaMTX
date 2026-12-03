@@ -37,6 +37,8 @@ Route::get('/whatsapp/webhook', fn() => response()->json(['status' => 'ok', 'inf
 // S2S Integration (CTH -> MTX)
 Route::post('/api/s2s/sync-workday', [\App\Http\Controllers\Api\S2SIntegrationController::class, 'syncWorkday'])->name('api.s2s.sync-workday');
 Route::post('/api/s2s/sync-history', [\App\Http\Controllers\Api\S2SIntegrationController::class, 'syncHistory'])->name('api.s2s.sync-history');
+Route::post('/api/s2s/sync-allowance', [\App\Http\Controllers\Api\S2SAllowanceSyncController::class, 'syncAllowance'])->name('api.s2s.sync-allowance');
+Route::post('/api/s2s/sync-allowance-settings', [\App\Http\Controllers\Api\S2SAllowanceSyncController::class, 'syncSettings'])->name('api.s2s.sync-allowance-settings');
 
 // --- Citas Previas — Portal Público (sin autenticación) ---
 Route::prefix('citas')->name('public.appointments.')->middleware('throttle:60,1')->group(function () {
@@ -216,9 +218,11 @@ Route::middleware('auth')->group(function () {
     Route::patch('/teams/{team}/members/{user}/appointments', [TeamMemberController::class, 'updateAppointments'])->name('teams.updateMemberAppointments');
     Route::patch('/teams/{team}/members/{user}/microsites', [TeamMemberController::class, 'updateMicrosites'])->name('teams.updateMemberMicrosites');
     Route::patch('/teams/{team}/members/{user}/surveys', [TeamMemberController::class, 'updateSurveys'])->name('teams.updateMemberSurveys');
+    Route::patch('/teams/{team}/members/{user}/allowances', [TeamMemberController::class, 'updateAllowances'])->name('teams.updateMemberAllowances');
     Route::patch('/teams/{team}/members-appointments-bulk', [TeamMemberController::class, 'updateAllAppointments'])->name('teams.updateAllMembersAppointments');
     Route::patch('/teams/{team}/members-microsites-bulk', [TeamMemberController::class, 'updateAllMicrosites'])->name('teams.updateAllMembersMicrosites');
     Route::patch('/teams/{team}/members-surveys-bulk', [TeamMemberController::class, 'updateAllSurveys'])->name('teams.updateAllMembersSurveys');
+    Route::patch('/teams/{team}/members-allowances-bulk', [TeamMemberController::class, 'updateAllAllowances'])->name('teams.updateAllMembersAllowances');
     Route::patch('/teams/{team}/members-revoke-all-bulk', [TeamMemberController::class, 'revokeAllPermissions'])->name('teams.revokeAllMembersPermissions');
     Route::delete('/teams/{team}/members/{user}', [TeamMemberController::class, 'destroy'])->name('teams.removeMember');
     Route::delete('/teams/{team}/invitations/{invitation}', [TeamMemberController::class, 'destroyInvitation'])->name('teams.invitations.destroy');
@@ -322,6 +326,20 @@ Route::middleware('auth')->group(function () {
 
         // Reenvío de invitaciones a reuniones
         Route::post('activities/{activity}/resend-meeting-invitation', [\App\Http\Controllers\ActivityController::class, 'resendMeetingInvitation'])->name('teams.activities.resend_meeting_invitation');
+
+        // Dietas y Desplazamientos (PDF oficial, estados, informes desde/hasta y configuración por usuario)
+        Route::get('allowances/reports', [\App\Http\Controllers\AllowanceController::class, 'reports'])->name('teams.allowances.reports');
+        Route::get('allowances/reports/pdf', [\App\Http\Controllers\AllowanceController::class, 'exportReportPdf'])->name('teams.allowances.reports.pdf');
+        Route::get('allowances/reports/csv', [\App\Http\Controllers\AllowanceController::class, 'exportReportCsv'])->name('teams.allowances.reports.csv');
+        Route::post('allowances/batch-pdf', [\App\Http\Controllers\AllowanceController::class, 'batchPdf'])->name('teams.allowances.batch.pdf');
+        Route::post('allowances/batch-csv', [\App\Http\Controllers\AllowanceController::class, 'batchCsv'])->name('teams.allowances.batch.csv');
+        Route::post('allowances/batch-status', [\App\Http\Controllers\AllowanceController::class, 'batchStatus'])->name('teams.allowances.batch.status');
+        Route::put('allowances/settings', [\App\Http\Controllers\AllowanceController::class, 'updateSettings'])->name('teams.allowances.settings.update');
+        Route::post('allowances/calculate-distance', [\App\Http\Controllers\AllowanceController::class, 'calculateDistance'])->name('teams.allowances.calculate-distance');
+        Route::get('activities/{activity}/allowance-pdf', [\App\Http\Controllers\AllowanceController::class, 'pdf'])->name('teams.allowances.pdf');
+        Route::patch('activities/{activity}/allowance-status', [\App\Http\Controllers\AllowanceController::class, 'updateStatus'])->name('teams.allowances.status');
+        Route::post('activities/{activity}/receipts/{attachment}/analyze-ai', [\App\Http\Controllers\AllowanceController::class, 'analyzeReceiptWithAi'])->name('teams.allowances.receipts.analyze');
+        Route::post('activities/{activity}/receipts/{attachment}/apply-ai', [\App\Http\Controllers\AllowanceController::class, 'applyReceiptAiData'])->name('teams.allowances.receipts.apply-ai');
     });
 
     // Legacy Task routes - all redirect to Activity equivalents

@@ -120,6 +120,26 @@ class ActivityService
             if (!empty($files)) {
                 $this->handleAttachments($activity, $files);
             }
+            if (request()->hasFile('receipt_files')) {
+                $this->handleAttachments(
+                    $activity,
+                    request()->file('receipt_files'),
+                    'receipt',
+                    request()->input('receipt_type'),
+                    request()->filled('receipt_amount') ? (float) request()->input('receipt_amount') : null,
+                    request()->input('receipt_label')
+                );
+            }
+            if (request()->hasFile('accreditation_files')) {
+                $this->handleAttachments(
+                    $activity,
+                    request()->file('accreditation_files'),
+                    'accreditation',
+                    request()->input('accreditation_type'),
+                    null,
+                    request()->input('accreditation_label')
+                );
+            }
             \Illuminate\Support\Facades\Log::info("ActivityService@create: driveAttachmentsJson received = ", ['json' => $driveAttachmentsJson]);
             if (!empty($driveAttachmentsJson)) {
                 $this->handleDriveAttachments($activity, $driveAttachmentsJson);
@@ -150,6 +170,13 @@ class ActivityService
 
             $freshActivity = $activity->fresh();
             app(\App\Services\MentionNotificationService::class)->notifyActivityMentions($freshActivity, null, auth()->user());
+
+            if ($freshActivity->type === 'allowance'
+                && class_exists(\App\Jobs\SyncAllowanceWithCth::class)
+                && !\App\Jobs\SyncAllowanceWithCth::$suppressOutbound
+            ) {
+                \App\Jobs\SyncAllowanceWithCth::dispatch($freshActivity->id);
+            }
 
             return $freshActivity;
         });
@@ -349,6 +376,13 @@ class ActivityService
 
             $freshActivity = $activity->fresh();
             app(\App\Services\MentionNotificationService::class)->notifyActivityMentions($freshActivity, $oldValues, auth()->user());
+
+            if ($freshActivity->type === 'allowance'
+                && class_exists(\App\Jobs\SyncAllowanceWithCth::class)
+                && !\App\Jobs\SyncAllowanceWithCth::$suppressOutbound
+            ) {
+                \App\Jobs\SyncAllowanceWithCth::dispatch($freshActivity->id);
+            }
 
             return $freshActivity;
         });
@@ -643,14 +677,20 @@ class ActivityService
 
     // ─── Adjuntos ─────────────────────────────────────────────────────────────
 
-    public function handleAttachments(Activity $activity, array $files): void
+    public function handleAttachments(Activity $activity, array $files, string $category = 'attachment', ?string $receiptType = null, ?float $amount = null, ?string $label = null): array
     {
+        $created = [];
         foreach ($files as $file) {
             if (!$file instanceof UploadedFile) continue;
 
             $path = $file->store("activities/{$activity->id}", 'local');
+            $sha256 = @hash_file('sha256', $file->getRealPath()) ?: null;
 
-            ActivityAttachment::create([
+            $normalizedCat = in_array($category, ['receipt', 'accreditation', 'attachment'], true)
+                ? $category
+                : 'attachment';
+
+            $created[] = ActivityAttachment::create([
                 'activity_id'    => $activity->id,
                 'uploaded_by_id' => auth()->id(),
                 'file_name'      => $file->getClientOriginalName(),
@@ -658,8 +698,15 @@ class ActivityService
                 'disk'           => 'local',
                 'mime_type'      => $file->getMimeType(),
                 'file_size'      => $file->getSize(),
+                'label'          => $label,
+                'category'       => $normalizedCat,
+                'receipt_type'   => in_array($normalizedCat, ['receipt', 'accreditation'], true) ? $receiptType : null,
+                'amount'         => $normalizedCat === 'receipt' ? $amount : null,
+                'sha256'         => $sha256,
             ]);
         }
+
+        return $created;
     }
 
     public function handleDriveAttachments(Activity $activity, ?string $driveAttachmentsJson): void
@@ -941,9 +988,10 @@ class ActivityService
             'note'     => 'draft',
             'link'     => !empty($data['folder_id']) ? 'active' : 'draft',
             'agreement' => 'proposed',
-            'meeting'  => 'scheduled',
-            'reminder' => 'pending',
-            default    => 'pending',
+            'meeting'   => 'scheduled',
+            'reminder'  => 'pending',
+            'allowance' => 'pending',
+            default     => 'pending',
         }];
     }
 
@@ -1026,6 +1074,31 @@ class ActivityService
             $base['signer_user_ids'] = is_array($rawSigners)
                 ? array_values(array_unique(array_map('intval', array_filter($rawSigners, fn($v) => $v !== null && $v !== ''))))
                 : [];
+        }
+
+        // Normalizar importes de Dietas y Desplazamientos
+        if ($type === 'allowance') {
+            $merged = array_merge($base, $specifics);
+            $defaults = \App\Models\UserAllowanceSetting::forUser(auth()->user());
+            $normalized = \App\Models\Activities\AllowanceActivity::normalizeMetadataTotals($merged, $defaults);
+
+            // Registrar fechas automáticas según estado si no estaban definidas
+            $statusVal = is_array($data['status'] ?? null)
+                ? ($data['status']['value'] ?? null)
+                : ($data['status'] ?? null);
+            if ($statusVal === 'submitted' && empty($normalized['submitted_at'])) {
+                $normalized['submitted_at'] = now()->toIso8601String();
+            }
+            if ($statusVal === 'paid') {
+                if (empty($normalized['submitted_at'])) {
+                    $normalized['submitted_at'] = now()->toIso8601String();
+                }
+                if (empty($normalized['paid_at'])) {
+                    $normalized['paid_at'] = now()->toIso8601String();
+                }
+            }
+
+            return $normalized;
         }
 
         return array_merge($base, $specifics);

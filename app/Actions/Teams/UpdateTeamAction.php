@@ -35,16 +35,21 @@ class UpdateTeamAction
             if (!$isAdmin) {
                 $validated['settings']['has_whatsapp'] = $team->settings['has_whatsapp'] ?? false;
                 $validated['settings']['has_appointments'] = $team->settings['has_appointments'] ?? false;
+                $validated['settings']['microsites_enabled'] = $team->settings['microsites_enabled'] ?? false;
                 $validated['settings']['surveys_enabled'] = $team->settings['surveys_enabled'] ?? false;
+                $validated['settings']['allowances_enabled'] = $team->settings['allowances_enabled'] ?? false;
             } else {
                 $validated['settings']['has_whatsapp'] = filter_var($validated['settings']['has_whatsapp'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $validated['settings']['has_appointments'] = filter_var($validated['settings']['has_appointments'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $validated['settings']['microsites_enabled'] = filter_var($validated['settings']['microsites_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $validated['settings']['surveys_enabled'] = filter_var($validated['settings']['surveys_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $validated['settings']['allowances_enabled'] = filter_var($validated['settings']['allowances_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
             }
         }
 
-        $validated['slug'] = Str::slug($validated['name']);
+        if (!empty($validated['name'])) {
+            $validated['slug'] = Str::slug($validated['name']);
+        }
         
         $team->update($validated);
         

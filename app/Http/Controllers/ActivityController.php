@@ -166,6 +166,11 @@ class ActivityController extends Controller
             return view('teams.activities.select_type', compact('team'));
         }
 
+        if ($type === 'allowance' && !auth()->user()->hasAllowancesEnabledForTeam($team->id)) {
+            return redirect()->route('teams.activities.index', $team)
+                ->with('warning', 'El módulo de Dietas y Desplazamientos no está habilitado para tu cuenta en este equipo.');
+        }
+
         // Temporal escape hatch for heavy views with multiple large dropdowns
         ini_set('memory_limit', '256M');
 
@@ -204,6 +209,10 @@ class ActivityController extends Controller
     {
         $validated = $request->validated();
         $type = $validated['type'];
+
+        if ($type === 'allowance' && !auth()->user()->hasAllowancesEnabledForTeam($team->id)) {
+            abort(403, 'El módulo de Dietas y Desplazamientos no está habilitado para tu cuenta en este equipo.');
+        }
 
         $validated['auto_priority'] = $request->boolean('auto_priority');
 

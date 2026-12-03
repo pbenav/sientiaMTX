@@ -245,4 +245,38 @@ trait UserTeamContext
             ->wherePivot('allow_surveys', true)
             ->first();
     }
+
+    /**
+     * Comprobar si el miembro tiene el módulo de Dietas y Desplazamientos permitido en al menos un equipo.
+     */
+    public function hasAllowancesEnabled(): bool
+    {
+        return $this->teams()
+            ->whereJsonContains('settings->allowances_enabled', true)
+            ->wherePivot('allow_allowances', true)
+            ->exists();
+    }
+
+    /**
+     * Comprobar si el miembro tiene el módulo de Dietas y Desplazamientos permitido en un equipo específico.
+     */
+    public function hasAllowancesEnabledForTeam(int $teamId): bool
+    {
+        return $this->teams()
+            ->where('teams.id', $teamId)
+            ->whereJsonContains('settings->allowances_enabled', true)
+            ->wherePivot('allow_allowances', true)
+            ->exists();
+    }
+
+    /**
+     * Obtener el primer equipo que tiene Dietas habilitadas para este usuario.
+     */
+    public function firstTeamWithAllowances(): ?Team
+    {
+        return $this->teams()
+            ->whereJsonContains('settings->allowances_enabled', true)
+            ->wherePivot('allow_allowances', true)
+            ->first();
+    }
 }

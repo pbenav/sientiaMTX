@@ -216,6 +216,17 @@
                             </a>
                         @endif
 
+                        <!-- Dietas y Desplazamientos -->
+                        @if(auth()->user()->hasAllowancesEnabledForTeam($team->id))
+                            <a href="{{ route('teams.allowances.reports', $team) }}" @click.stop
+                                class="flex-1 flex items-center justify-center py-2 bg-gray-50 dark:bg-gray-800 text-teal-700 dark:text-teal-300 rounded-xl hover:bg-teal-50 dark:hover:bg-teal-900/30 transition-all border border-gray-200 dark:border-gray-700"
+                                title="Dietas y Desplazamientos">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                                </svg>
+                            </a>
+                        @endif
+
                         <!-- Miembros -->
                         <a href="{{ route('teams.members', $team) }}" @click.stop
                             class="flex-1 flex items-center justify-center py-2 bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 transition-all border border-gray-200 dark:border-gray-700"

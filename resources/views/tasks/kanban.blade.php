@@ -242,6 +242,7 @@
                         'reminder' => '⏰ ' . (__('activities.types.reminder') ?? 'Recordatorio'),
                         'document' => '📄 ' . (__('activities.types.document') ?? 'Documento'),
                         'note' => '📝 ' . (__('activities.types.note') ?? 'Nota'),
+                        'allowance' => '💼 ' . (__('activities.types.allowance') ?? 'Dietas y desplazamientos'),
                         'template' => __('tasks.template'),
                         'instance' => __('tasks.subtask'),
                         'plain' => __('activities.types.task') . ' (' . __('Simple') . ')',

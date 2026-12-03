@@ -170,10 +170,10 @@ class TeamController extends Controller
         $this->authorize('update', $team);
 
         $rules = [
-            'name' => 'required|string|max:255|unique:teams,name,' . $team->id,
-            'description' => 'nullable|string|max:1000',
-            'telegram_chat_id' => 'nullable|string|max:255',
-            'whatsapp_chat_id' => 'nullable|string|max:255',
+            'name' => 'sometimes|required|string|max:255|unique:teams,name,' . $team->id,
+            'description' => 'sometimes|nullable|string|max:1000',
+            'telegram_chat_id' => 'sometimes|nullable|string|max:255',
+            'whatsapp_chat_id' => 'sometimes|nullable|string|max:255',
             'settings' => 'nullable|array',
             'soft_disk_quota_gb' => 'nullable|numeric|min:0.1',
         ];
@@ -454,7 +454,7 @@ class TeamController extends Controller
         $this->authorize('admin');
 
         $validated = $request->validate([
-            'setting' => 'required|string|in:has_appointments,has_whatsapp,microsites_enabled,surveys_enabled',
+            'setting' => 'required|string|in:has_appointments,has_whatsapp,microsites_enabled,surveys_enabled,allowances_enabled',
         ]);
 
         $setting = $validated['setting'];
@@ -468,6 +468,7 @@ class TeamController extends Controller
             'has_appointments' => 'Citas Previas',
             'microsites_enabled' => 'Micrositios',
             'surveys_enabled' => 'Encuestas',
+            'allowances_enabled' => 'Dietas y Desplazamientos',
             default => 'WhatsApp'
         };
         $statusText = $settings[$setting] ? 'habilitada' : 'deshabilitada';
@@ -488,7 +489,7 @@ class TeamController extends Controller
         $this->authorize('admin');
 
         $validated = $request->validate([
-            'setting' => 'required|string|in:has_appointments,has_whatsapp,microsites_enabled,surveys_enabled',
+            'setting' => 'required|string|in:has_appointments,has_whatsapp,microsites_enabled,surveys_enabled,allowances_enabled',
             'value' => 'required|boolean',
         ]);
 
@@ -506,6 +507,7 @@ class TeamController extends Controller
             'has_appointments' => 'Citas Previas',
             'microsites_enabled' => 'Micrositios',
             'surveys_enabled' => 'Encuestas',
+            'allowances_enabled' => 'Dietas y Desplazamientos',
             default => 'WhatsApp'
         };
         $statusText = $value ? 'habilitado' : 'deshabilitado';

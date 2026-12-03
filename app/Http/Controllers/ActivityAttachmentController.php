@@ -23,9 +23,13 @@ class ActivityAttachmentController extends Controller
             abort(403);
         }
 
-        $request->validate([
-            'files' => 'required|array',
-            'files.*' => 'file|max:' . (\Illuminate\Http\UploadedFile::getMaxFilesize() / 1024),
+        $validated = $request->validate([
+            'files'        => 'required|array',
+            'files.*'      => 'file|max:' . (\Illuminate\Http\UploadedFile::getMaxFilesize() / 1024),
+            'category'     => 'nullable|in:attachment,receipt,accreditation',
+            'receipt_type' => 'nullable|string|max:64',
+            'amount'       => 'nullable|numeric|min:0|max:999999.99',
+            'label'        => 'nullable|string|max:255',
         ]);
 
         $totalUploadSize = collect($request->file('files'))->sum(fn($file) => $file->getSize());
@@ -33,9 +37,27 @@ class ActivityAttachmentController extends Controller
             return back()->withErrors(['files' => '⚠️ El equipo ha alcanzado su límite de almacenamiento.']);
         }
 
-        $this->activityService->handleAttachments($activity, $request->file('files'));
+        $category = $validated['category'] ?? 'attachment';
+        $this->activityService->handleAttachments(
+            $activity,
+            $request->file('files'),
+            $category,
+            $validated['receipt_type'] ?? null,
+            isset($validated['amount']) && $validated['amount'] !== '' ? (float) $validated['amount'] : null,
+            $validated['label'] ?? null
+        );
 
-        return back()->with('success', __('activities.files_uploaded'));
+        if ($activity->type === 'allowance' && class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
+            \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
+        }
+
+        $successMsg = match ($category) {
+            'receipt'       => 'Ticket / justificante de gasto subido correctamente.',
+            'accreditation' => 'Documento acreditativo subido correctamente.',
+            default         => __('activities.files_uploaded'),
+        };
+
+        return back()->with('success', $successMsg);
     }
 
     /**
@@ -48,6 +70,10 @@ class ActivityAttachmentController extends Controller
         }
 
         $this->activityService->deleteAttachment($attachment);
+
+        if ($activity->type === 'allowance' && class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
+            \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
+        }
 
         return back()->with('success', __('activities.file_deleted'));
     }

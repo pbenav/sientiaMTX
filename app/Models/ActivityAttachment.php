@@ -52,11 +52,40 @@ class ActivityAttachment extends Model
     protected $fillable = [
         'uuid', 'activity_id', 'uploaded_by_id',
         'file_name', 'file_path', 'disk', 'mime_type', 'file_size', 'label',
+        'category', 'receipt_type', 'amount', 'sha256',
     ];
 
     protected $casts = [
         'file_size' => 'integer',
+        'amount'    => 'decimal:2',
     ];
+
+    public function isReceipt(): bool
+    {
+        return $this->category === 'receipt';
+    }
+
+    public function isAccreditation(): bool
+    {
+        return $this->category === 'accreditation';
+    }
+
+    public function scopeReceipts(Builder $query): Builder
+    {
+        return $query->where('category', 'receipt');
+    }
+
+    public function scopeAccreditations(Builder $query): Builder
+    {
+        return $query->where('category', 'accreditation');
+    }
+
+    public function scopeGeneralAttachments(Builder $query): Builder
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('category')->orWhere('category', 'attachment');
+        });
+    }
 
     /**
      * Relación de pertenencia a la actividad adjunta.
