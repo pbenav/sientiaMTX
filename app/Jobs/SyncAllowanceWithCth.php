@@ -38,32 +38,49 @@ class SyncAllowanceWithCth implements ShouldQueue
 
     public function handle(): void
     {
+        $this->execute();
+    }
+
+    /**
+     * Ejecuta la sincronización y devuelve un resultado estructurado para uso síncrono (botón manual).
+     *
+     * @return array{ok: bool, skipped: bool, status: ?int, error: ?string}
+     */
+    public function execute(): array
+    {
         if (self::$suppressOutbound) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Outbound suppressed'];
         }
 
         $activity = $this->activityId ? Activity::with(['creator', 'attachments', 'team'])->find($this->activityId) : null;
 
         if ($this->action === 'upsert') {
             if (!$activity || $activity->type !== 'allowance') {
-                return;
+                return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Actividad no válida'];
             }
             $user = $activity->creator;
+            if (!$activity->uuid) {
+                $activity->uuid = (string) \Illuminate\Support\Str::uuid();
+                $activity->saveQuietly();
+            }
             $uuid = $activity->uuid;
         } else {
             $user = $this->userEmail ? User::where('email', $this->userEmail)->first() : null;
             $uuid = $this->uuid;
         }
 
-        if (!$user || !$user->sync_with_cth || !$uuid) {
-            return;
+        if (!$user || !$user->sync_with_cth) {
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'La sincronización con CTH no está activada en el perfil del usuario.'];
+        }
+        if (!$uuid) {
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'UUID ausente.'];
         }
 
         $apiUrl = rtrim((string) ($user->cth_api_url ?: config('services.cth.url')), '/');
         $secret = $user->cth_api_token ?: config('services.cth.secret');
 
         if (!$apiUrl || !$secret) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Falta configurar la URL o el token/secreto de CTH.'];
         }
 
         $payload = [
@@ -141,26 +158,37 @@ class SyncAllowanceWithCth implements ShouldQueue
         }
 
         try {
-            $response = Http::timeout(15)
+            $response = Http::timeout(20)
                 ->withHeaders(['X-S2S-Secret' => $secret])
                 ->withToken($secret)
                 ->acceptJson()
                 ->post($apiUrl . '/api/s2s/sync-allowance', $payload);
 
-            if ($response->successful() && $activity) {
-                $meta = $activity->metadata ?? [];
-                $meta['cth_synced_at'] = now()->toIso8601String();
-                $activity->metadata = $meta;
-                $activity->saveQuietly();
-            } elseif (!$response->successful()) {
-                Log::warning('SyncAllowanceWithCth failed', [
-                    'uuid'   => $uuid,
-                    'status' => $response->status(),
-                    'body'   => $response->body(),
-                ]);
+            if ($response->successful()) {
+                if ($activity) {
+                    $meta = $activity->metadata ?? [];
+                    $meta['cth_synced_at'] = now()->toIso8601String();
+                    $activity->metadata = $meta;
+                    $activity->saveQuietly();
+                }
+                return ['ok' => true, 'skipped' => false, 'status' => $response->status(), 'error' => null];
             }
+
+            $bodyMsg = $response->json('message') ?: mb_substr(trim($response->body()), 0, 180);
+            Log::warning('SyncAllowanceWithCth failed', [
+                'uuid'   => $uuid,
+                'status' => $response->status(),
+                'body'   => $response->body(),
+            ]);
+            return [
+                'ok' => false,
+                'skipped' => false,
+                'status' => $response->status(),
+                'error' => 'HTTP ' . $response->status() . ($bodyMsg ? " ({$bodyMsg})" : ''),
+            ];
         } catch (\Throwable $e) {
             Log::error('SyncAllowanceWithCth exception: ' . $e->getMessage(), ['uuid' => $uuid]);
+            return ['ok' => false, 'skipped' => false, 'status' => null, 'error' => $e->getMessage()];
         }
     }
 }

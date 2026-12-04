@@ -63,64 +63,272 @@
         </div>
 
         <div x-show="activeTab === 'members'" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            @php
+                $canManageMembers = auth()->user()->can('manageMembers', $team);
+                $enabledServices = [];
+                if ($team->settings['surveys_enabled'] ?? false) {
+                    $enabledServices[] = ['key' => 'allow_surveys', 'label' => __('Surveys'), 'color' => 'cyan'];
+                }
+                if ($team->settings['has_appointments'] ?? false) {
+                    $enabledServices[] = ['key' => 'allow_appointments', 'label' => __('Appointments'), 'color' => 'violet'];
+                }
+                if ($team->settings['microsites_enabled'] ?? false) {
+                    $enabledServices[] = ['key' => 'allow_microsites', 'label' => __('Microsites'), 'color' => 'pink'];
+                }
+                if ($team->settings['allowances_enabled'] ?? false) {
+                    $enabledServices[] = ['key' => 'allow_allowances', 'label' => 'Dietas', 'color' => 'teal'];
+                }
+                $hasAnyService = $canManageMembers && count($enabledServices) > 0;
+                $visibleMemberIds = $members->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+                $initialMemberPermissions = [];
+                foreach ($members as $m) {
+                    $initialMemberPermissions[(int) $m->id] = [
+                        'allow_surveys' => (bool) ($m->pivot->allow_surveys ?? false),
+                        'allow_appointments' => (bool) ($m->pivot->allow_appointments ?? false),
+                        'allow_microsites' => (bool) ($m->pivot->allow_microsites ?? false),
+                        'allow_allowances' => (bool) ($m->pivot->allow_allowances ?? false),
+                    ];
+                }
+            @endphp
             <!-- Members list -->
-            <div
+            <div x-data="{
+                    visibleIds: @js($visibleMemberIds),
+                    serviceKeys: @js(array_column($enabledServices, 'key')),
+                    perms: @js($initialMemberPermissions),
+                    initialPerms: @js($initialMemberPermissions),
+                    selectedIds: [],
+                    saving: false,
+                    feedback: '',
+                    feedbackType: 'success',
+                    feedbackTimer: null,
+                    syncEndpoint: @js(route('teams.syncMemberPermissions', $team)),
+                    csrf: @js(csrf_token()),
+                    getService(uid, key) {
+                        return Boolean(this.perms[uid]?.[key]);
+                    },
+                    isFieldDirty(uid, key) {
+                        return Boolean(this.perms[uid]?.[key]) !== Boolean(this.initialPerms[uid]?.[key]);
+                    },
+                    toggleService(uid, key) {
+                        if (!this.perms[uid]) this.perms[uid] = {};
+                        this.perms[uid][key] = !this.perms[uid][key];
+                    },
+                    isSelected(uid) {
+                        return this.selectedIds.includes(Number(uid));
+                    },
+                    toggleSelect(uid) {
+                        const id = Number(uid);
+                        const idx = this.selectedIds.indexOf(id);
+                        if (idx === -1) this.selectedIds.push(id);
+                        else this.selectedIds.splice(idx, 1);
+                    },
+                    get allVisibleSelected() {
+                        return this.visibleIds.length > 0 && this.visibleIds.every(id => this.selectedIds.includes(id));
+                    },
+                    toggleSelectAllVisible(checked) {
+                        this.selectedIds = checked ? [...this.visibleIds] : [];
+                    },
+                    clearSelection() {
+                        this.selectedIds = [];
+                    },
+                    applyToSelected(key, value) {
+                        if (this.selectedIds.length === 0) return;
+                        const keys = key === 'all' ? this.serviceKeys : [key];
+                        for (const uid of this.selectedIds) {
+                            if (!this.perms[uid]) this.perms[uid] = {};
+                            for (const k of keys) {
+                                this.perms[uid][k] = Boolean(value);
+                            }
+                        }
+                    },
+                    get dirtyUserIds() {
+                        const dirty = [];
+                        for (const uid of this.visibleIds) {
+                            const hasDiff = this.serviceKeys.some(k => this.isFieldDirty(uid, k));
+                            if (hasDiff) dirty.push(uid);
+                        }
+                        return dirty;
+                    },
+                    get dirtyChangesCount() {
+                        let count = 0;
+                        for (const uid of this.visibleIds) {
+                            for (const k of this.serviceKeys) {
+                                if (this.isFieldDirty(uid, k)) count++;
+                            }
+                        }
+                        return count;
+                    },
+                    get hasChanges() {
+                        return this.dirtyChangesCount > 0;
+                    },
+                    discardChanges() {
+                        this.perms = JSON.parse(JSON.stringify(this.initialPerms));
+                    },
+                    showFeedback(msg, type = 'success') {
+                        this.feedback = msg;
+                        this.feedbackType = type;
+                        if (this.feedbackTimer) clearTimeout(this.feedbackTimer);
+                        this.feedbackTimer = setTimeout(() => { this.feedback = ''; }, 5000);
+                    },
+                    async saveChanges() {
+                        if (this.saving || !this.hasChanges) return;
+                        this.saving = true;
+                        try {
+                            const payload = {};
+                            for (const uid of this.dirtyUserIds) {
+                                payload[uid] = {};
+                                for (const k of this.serviceKeys) {
+                                    payload[uid][k] = Boolean(this.perms[uid]?.[k]);
+                                }
+                            }
+                            const token = document.querySelector('meta[name=csrf-token]')?.content || this.csrf;
+                            const res = await fetch(this.syncEndpoint, {
+                                method: 'PATCH',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Accept': 'application/json',
+                                    'X-CSRF-TOKEN': token,
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                },
+                                body: JSON.stringify({ permissions: payload }),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok || !data.ok) {
+                                throw new Error(data.message || 'No se pudieron guardar los permisos.');
+                            }
+                            this.initialPerms = JSON.parse(JSON.stringify(this.perms));
+                            this.selectedIds = [];
+                            this.showFeedback(data.message || 'Permisos actualizados correctamente.', 'success');
+                        } catch (e) {
+                            this.showFeedback(e.message || 'Error al guardar los permisos.', 'error');
+                        } finally {
+                            this.saving = false;
+                        }
+                    },
+                    async applyToEntireTeam(endpoint, body = {}, confirmText = null) {
+                        if (this.saving) return;
+                        if (confirmText && !confirm(confirmText)) return;
+                        this.saving = true;
+                        try {
+                            const token = document.querySelector('meta[name=csrf-token]')?.content || this.csrf;
+                            const res = await fetch(endpoint, {
+                                method: 'PATCH',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Accept': 'application/json',
+                                    'X-CSRF-TOKEN': token,
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                },
+                                body: JSON.stringify(body),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok || !data.ok) {
+                                throw new Error(data.message || 'No se pudo aplicar la acción masiva.');
+                            }
+                            if (data.revoked_all) {
+                                for (const uid of this.visibleIds) {
+                                    for (const k of this.serviceKeys) {
+                                        this.perms[uid][k] = false;
+                                        this.initialPerms[uid][k] = false;
+                                    }
+                                }
+                            } else if (data.field) {
+                                for (const uid of this.visibleIds) {
+                                    this.perms[uid][data.field] = Boolean(data.value);
+                                    this.initialPerms[uid][data.field] = Boolean(data.value);
+                                }
+                            }
+                            this.showFeedback(data.message || 'Permisos actualizados para todo el equipo.', 'success');
+                        } catch (e) {
+                            this.showFeedback(e.message || 'Error al actualizar los permisos.', 'error');
+                        } finally {
+                            this.saving = false;
+                        }
+                    }
+                }"
                 class="lg:col-span-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden shadow-sm dark:shadow-none transition-colors">
                 <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-transparent flex flex-wrap items-center justify-between gap-4 border-b-0">
-                    <h2 class="font-bold text-xs uppercase tracking-widest text-gray-400 dark:text-gray-500 heading">
-                        {{ __('teams.members') }}
-                        ({{ $members->total() }})</h2>
+                    <div class="flex items-center gap-3">
+                        @if($hasAnyService)
+                            <label class="inline-flex items-center cursor-pointer" title="Seleccionar todos los miembros visibles en esta página">
+                                <input type="checkbox"
+                                       :checked="allVisibleSelected"
+                                       @change="toggleSelectAllVisible($event.target.checked)"
+                                       class="rounded border-gray-300 dark:border-gray-600 text-violet-600 focus:ring-violet-500">
+                            </label>
+                        @endif
+                        <h2 class="font-bold text-xs uppercase tracking-widest text-gray-400 dark:text-gray-500 heading">
+                            {{ __('teams.members') }}
+                            ({{ $members->total() }})</h2>
+                        @if($hasAnyService)
+                            <span x-show="hasChanges" x-cloak
+                                  class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                <span x-text="dirtyChangesCount"></span>&nbsp;cambio(s) sin guardar
+                            </span>
+                        @endif
+                    </div>
                     
                     @can('manageMembers', $team)
-                        <div class="flex items-center gap-2">
-                            <!-- {{ __("Surveys") }} Bulk Actions -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <!-- {{ __("Surveys") }} Bulk Actions (Todo el equipo) -->
                             @if($team->settings['surveys_enabled'] ?? false)
-                            <form method="POST" action="{{ route('teams.updateAllMembersSurveys', $team) }}">
-                                @csrf @method('PATCH')
-                                <input type="hidden" name="allow" value="1">
-                                <button type="submit" class="px-3 py-1.5 bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/30 dark:hover:bg-cyan-900/40 border border-cyan-150 dark:border-cyan-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400 transition-all select-none" title="{{ __('Enable Surveys for all') }}">
+                                <button type="button" :disabled="saving"
+                                        @click="applyToEntireTeam('{{ route('teams.updateAllMembersSurveys', $team) }}', { allow: 1 })"
+                                        class="px-3 py-1.5 bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/30 dark:hover:bg-cyan-900/40 border border-cyan-150 dark:border-cyan-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400 transition-all select-none disabled:opacity-50"
+                                        title="{{ __('Enable Surveys for all') }}">
                                     + {{ __("Surveys") }}
                                 </button>
-                            </form>
                             @endif
-                            <!-- {{ __("Appointments") }} Bulk Actions -->
+                            <!-- {{ __("Appointments") }} Bulk Actions (Todo el equipo) -->
                             @if($team->settings['has_appointments'] ?? false)
-                            <form method="POST" action="{{ route('teams.updateAllMembersAppointments', $team) }}">
-                                @csrf @method('PATCH')
-                                <input type="hidden" name="allow" value="1">
-                                <button type="submit" class="px-3 py-1.5 bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/30 dark:hover:bg-violet-900/40 border border-violet-150 dark:border-violet-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 transition-all select-none" title="{{ __("html.enable_appointment_for_all") }}">
+                                <button type="button" :disabled="saving"
+                                        @click="applyToEntireTeam('{{ route('teams.updateAllMembersAppointments', $team) }}', { allow: 1 })"
+                                        class="px-3 py-1.5 bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/30 dark:hover:bg-violet-900/40 border border-violet-150 dark:border-violet-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 transition-all select-none disabled:opacity-50"
+                                        title="{{ __("html.enable_appointment_for_all") }}">
                                     + {{ __("Appointments") }}
                                 </button>
-                            </form>
                             @endif
-                            <!-- {{ __("Microsites") }} Bulk Actions -->
+                            <!-- {{ __("Microsites") }} Bulk Actions (Todo el equipo) -->
                             @if($team->settings['microsites_enabled'] ?? false)
-                            <form method="POST" action="{{ route('teams.updateAllMembersMicrosites', $team) }}">
-                                @csrf @method('PATCH')
-                                <input type="hidden" name="allow" value="1">
-                                <button type="submit" class="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/30 dark:hover:bg-pink-900/40 border border-pink-150 dark:border-pink-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-pink-600 dark:text-pink-400 transition-all select-none" title="{{ __('Enable Microsites for all') }}">
+                                <button type="button" :disabled="saving"
+                                        @click="applyToEntireTeam('{{ route('teams.updateAllMembersMicrosites', $team) }}', { allow: 1 })"
+                                        class="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/30 dark:hover:bg-pink-900/40 border border-pink-150 dark:border-pink-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-pink-600 dark:text-pink-400 transition-all select-none disabled:opacity-50"
+                                        title="{{ __('Enable Microsites for all') }}">
                                     + {{ __("Microsites") }}
                                 </button>
-                            </form>
                             @endif
-                            <!-- Dietas Bulk Actions -->
+                            <!-- Dietas Bulk Actions (Todo el equipo) -->
                             @if($team->settings['allowances_enabled'] ?? false)
-                            <form method="POST" action="{{ route('teams.updateAllMembersAllowances', $team) }}">
-                                @csrf @method('PATCH')
-                                <input type="hidden" name="allow" value="1">
-                                <button type="submit" class="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/30 dark:hover:bg-teal-900/40 border border-teal-150 dark:border-teal-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-teal-600 dark:text-teal-400 transition-all select-none" title="Habilitar Dietas para todos los miembros">
+                                <button type="button" :disabled="saving"
+                                        @click="applyToEntireTeam('{{ route('teams.updateAllMembersAllowances', $team) }}', { allow: 1 })"
+                                        class="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/30 dark:hover:bg-teal-900/40 border border-teal-150 dark:border-teal-800/80 rounded-xl text-[10px] font-black uppercase tracking-wider text-teal-600 dark:text-teal-400 transition-all select-none disabled:opacity-50"
+                                        title="Habilitar Dietas para todos los miembros">
                                     + Dietas
                                 </button>
-                            </form>
                             @endif
-                            <form method="POST" action="{{ route('teams.revokeAllMembersPermissions', $team) }}" class="ml-2">
-                                @csrf @method('PATCH')
-                                <button type="submit" class="px-3 py-1.5 bg-gray-50 hover:bg-gray-100 dark:bg-gray-850 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700/85 rounded-xl text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 transition-all select-none" title="{{ __('teams.revoke_all_modules') }}">
+                            @if($hasAnyService)
+                                <button type="button" :disabled="saving"
+                                        @click="applyToEntireTeam('{{ route('teams.revokeAllMembersPermissions', $team) }}', {}, '¿Revocar todos los servicios activables a TODOS los miembros del equipo?')"
+                                        class="px-3 py-1.5 bg-gray-50 hover:bg-gray-100 dark:bg-gray-850 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700/85 rounded-xl text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 transition-all select-none disabled:opacity-50"
+                                        title="{{ __('teams.revoke_all_modules') }}">
                                     {{ __('Revoke All') }}
                                 </button>
-                            </form>
+                                <button type="button" x-show="hasChanges" x-cloak @click="saveChanges()" :disabled="saving"
+                                        class="px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider shadow-sm transition-all select-none disabled:opacity-50">
+                                    <span x-show="!saving">💾 Guardar cambios</span>
+                                    <span x-show="saving" x-cloak>Guardando...</span>
+                                </button>
+                            @endif
                         </div>
                     @endcan
+                </div>
+
+                <!-- Feedback inline sin recarga -->
+                <div x-show="feedback !== ''" x-transition x-cloak class="px-5 py-2.5 border-b text-xs font-semibold"
+                     :class="feedbackType === 'success'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'">
+                    <span x-text="feedback"></span>
                 </div>
 
                 <!-- Filters -->
@@ -173,7 +381,15 @@
                 </div>
                 @forelse($members as $member)
                     <div
+                        :class="isSelected({{ (int) $member->id }}) ? 'bg-violet-50/50 dark:bg-violet-950/20' : ''"
                         class="px-5 py-4 border-b border-gray-100 dark:border-gray-800/60 last:border-0 flex items-center gap-4 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors">
+                        @if($hasAnyService)
+                            <input type="checkbox"
+                                   :checked="isSelected({{ (int) $member->id }})"
+                                   @change="toggleSelect({{ (int) $member->id }})"
+                                   class="rounded border-gray-300 dark:border-gray-600 text-violet-600 focus:ring-violet-500 shrink-0 cursor-pointer"
+                                   title="Seleccionar miembro para aplicar servicios en lote">
+                        @endif
                         <img src="{{ $member->profile_photo_url }}" alt="{{ $member->name }}" 
                             class="w-10 h-10 rounded-full object-cover shrink-0 shadow-sm border border-gray-100 dark:border-gray-800">
                         <div class="flex-1 min-w-0 flex flex-col xl:flex-row xl:items-center justify-between gap-y-2 gap-x-4">
@@ -343,55 +559,59 @@
                         </div>
                         <div class="flex items-center gap-4 justify-end min-w-[200px]">
                             @can('manageMembers', $team)
-                                <div class="flex items-center gap-2 shrink-0">
+                                <div class="flex flex-wrap items-center gap-2 shrink-0">
                                     @if($team->settings['surveys_enabled'] ?? false)
-                                    <form method="POST" action="{{ route('teams.updateMemberSurveys', [$team, $member]) }}" class="shrink-0">
-                                         @csrf @method('PATCH')
-                                         <label class="relative inline-flex items-center cursor-pointer" title="{{ __('Allow managing Surveys') }}">
-                                             <input type="hidden" name="allow_surveys" value="0">
-                                             <input type="checkbox" name="allow_surveys" value="1" onchange="this.form.submit()" class="sr-only peer" {{ ($member->pivot->allow_surveys ?? false) ? 'checked' : '' }}>
-                                             <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-cyan-500"></div>
-                                             <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">{{ __("Surveys") }}</span>
-                                         </label>
-                                     </form>
-                                     @endif
+                                        <label class="relative inline-flex items-center cursor-pointer shrink-0 rounded-full px-1 py-0.5 transition"
+                                               :class="isFieldDirty({{ (int) $member->id }}, 'allow_surveys') ? 'ring-2 ring-amber-400/80 bg-amber-50/60 dark:bg-amber-950/30' : ''"
+                                               title="{{ __('Allow managing Surveys') }}">
+                                            <input type="checkbox"
+                                                   :checked="getService({{ (int) $member->id }}, 'allow_surveys')"
+                                                   @change="toggleService({{ (int) $member->id }}, 'allow_surveys')"
+                                                   class="sr-only peer">
+                                            <div class="relative w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-cyan-500"></div>
+                                            <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">{{ __("Surveys") }}</span>
+                                        </label>
+                                    @endif
 
-                                     @if($team->settings['has_appointments'] ?? false)
-                                     <form method="POST" action="{{ route('teams.updateMemberAppointments', [$team, $member]) }}" class="shrink-0">
-                                         @csrf @method('PATCH')
-                                         <label class="relative inline-flex items-center cursor-pointer" title="{{ __('Allow Appointment Portal to this member') }}">
-                                             <input type="hidden" name="allow_appointments" value="0">
-                                             <input type="checkbox" name="allow_appointments" value="1" onchange="this.form.submit()" class="sr-only peer" {{ ($member->pivot->allow_appointments ?? false) ? 'checked' : '' }}>
-                                             <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-violet-500"></div>
-                                             <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">{{ __('Appointments') }}</span>
-                                         </label>
-                                     </form>
-                                     @endif
-                                     
-                                     @if($team->settings['microsites_enabled'] ?? false)
-                                     <form method="POST" action="{{ route('teams.updateMemberMicrosites', [$team, $member]) }}" class="shrink-0">
-                                         @csrf @method('PATCH')
-                                         <label class="relative inline-flex items-center cursor-pointer" title="{{ __('html.allow_microsites') }}">
-                                             <input type="hidden" name="allow_microsites" value="0">
-                                             <input type="checkbox" name="allow_microsites" value="1" onchange="this.form.submit()" class="sr-only peer" {{ ($member->pivot->allow_microsites ?? false) ? 'checked' : '' }}>
-                                             <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-pink-500"></div>
-                                             <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">{{ __("Microsites") }}</span>
-                                         </label>
-                                     </form>
-                                     @endif
+                                    @if($team->settings['has_appointments'] ?? false)
+                                        <label class="relative inline-flex items-center cursor-pointer shrink-0 rounded-full px-1 py-0.5 transition"
+                                               :class="isFieldDirty({{ (int) $member->id }}, 'allow_appointments') ? 'ring-2 ring-amber-400/80 bg-amber-50/60 dark:bg-amber-950/30' : ''"
+                                               title="{{ __('Allow Appointment Portal to this member') }}">
+                                            <input type="checkbox"
+                                                   :checked="getService({{ (int) $member->id }}, 'allow_appointments')"
+                                                   @change="toggleService({{ (int) $member->id }}, 'allow_appointments')"
+                                                   class="sr-only peer">
+                                            <div class="relative w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-violet-500"></div>
+                                            <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">{{ __('Appointments') }}</span>
+                                        </label>
+                                    @endif
 
-                                     @if($team->settings['allowances_enabled'] ?? false)
-                                     <form method="POST" action="{{ route('teams.updateMemberAllowances', [$team, $member]) }}" class="shrink-0">
-                                         @csrf @method('PATCH')
-                                         <label class="relative inline-flex items-center cursor-pointer" title="Permitir gestionar Dietas y Desplazamientos a este miembro">
-                                             <input type="hidden" name="allow_allowances" value="0">
-                                             <input type="checkbox" name="allow_allowances" value="1" onchange="this.form.submit()" class="sr-only peer" {{ ($member->pivot->allow_allowances ?? false) ? 'checked' : '' }}>
-                                             <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-teal-500"></div>
-                                             <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">Dietas</span>
-                                         </label>
-                                     </form>
-                                     @endif
-                                 </div>
+                                    @if($team->settings['microsites_enabled'] ?? false)
+                                        <label class="relative inline-flex items-center cursor-pointer shrink-0 rounded-full px-1 py-0.5 transition"
+                                               :class="isFieldDirty({{ (int) $member->id }}, 'allow_microsites') ? 'ring-2 ring-amber-400/80 bg-amber-50/60 dark:bg-amber-950/30' : ''"
+                                               title="{{ __('html.allow_microsites') }}">
+                                            <input type="checkbox"
+                                                   :checked="getService({{ (int) $member->id }}, 'allow_microsites')"
+                                                   @change="toggleService({{ (int) $member->id }}, 'allow_microsites')"
+                                                   class="sr-only peer">
+                                            <div class="relative w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-pink-500"></div>
+                                            <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">{{ __("Microsites") }}</span>
+                                        </label>
+                                    @endif
+
+                                    @if($team->settings['allowances_enabled'] ?? false)
+                                        <label class="relative inline-flex items-center cursor-pointer shrink-0 rounded-full px-1 py-0.5 transition"
+                                               :class="isFieldDirty({{ (int) $member->id }}, 'allow_allowances') ? 'ring-2 ring-amber-400/80 bg-amber-50/60 dark:bg-amber-950/30' : ''"
+                                               title="Permitir gestionar Dietas y Desplazamientos a este miembro">
+                                            <input type="checkbox"
+                                                   :checked="getService({{ (int) $member->id }}, 'allow_allowances')"
+                                                   @change="toggleService({{ (int) $member->id }}, 'allow_allowances')"
+                                                   class="sr-only peer">
+                                            <div class="relative w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-teal-500"></div>
+                                            <span class="ms-1.5 text-[9px] font-black uppercase text-gray-400 dark:text-gray-500 tracking-tight select-none">Dietas</span>
+                                        </label>
+                                    @endif
+                                </div>
                              @else
                                  <div class="flex items-center gap-1 shrink-0">
                                      @if(($team->settings['surveys_enabled'] ?? false) && ($member->pivot->allow_surveys ?? false))
@@ -509,6 +729,73 @@
                         {{ __('teams.no_members') }}</div>
                 @endforelse
                 <div class="px-5 py-4">{{ $members->links() }}</div>
+
+                @if($hasAnyService)
+                    <!-- Barra flotante inferior para selección múltiple y guardado sin recarga -->
+                    <div x-show="selectedIds.length > 0 || hasChanges"
+                         x-transition
+                         x-cloak
+                         class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[96%] max-w-5xl bg-slate-900/95 text-white backdrop-blur-md border border-slate-700 rounded-2xl shadow-2xl px-4 py-3">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <!-- Bloque de acciones sobre los miembros seleccionados -->
+                            <div class="flex flex-wrap items-center gap-2">
+                                <template x-if="selectedIds.length > 0">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-violet-500/20 border border-violet-400/40 text-violet-200 text-xs font-bold">
+                                            <span x-text="selectedIds.length"></span> seleccionado(s)
+                                        </span>
+                                        @if($team->settings['surveys_enabled'] ?? false)
+                                            <div class="inline-flex rounded-lg overflow-hidden border border-cyan-500/40 text-[10px] font-black uppercase">
+                                                <button type="button" @click="applyToSelected('allow_surveys', true)" class="px-2 py-1 bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-200" title="Activar Encuestas a seleccionados">+ {{ __('Surveys') }}</button>
+                                                <button type="button" @click="applyToSelected('allow_surveys', false)" class="px-1.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border-l border-cyan-500/30" title="Desactivar Encuestas a seleccionados">−</button>
+                                            </div>
+                                        @endif
+                                        @if($team->settings['has_appointments'] ?? false)
+                                            <div class="inline-flex rounded-lg overflow-hidden border border-violet-500/40 text-[10px] font-black uppercase">
+                                                <button type="button" @click="applyToSelected('allow_appointments', true)" class="px-2 py-1 bg-violet-500/20 hover:bg-violet-500/40 text-violet-200" title="Activar Citas a seleccionados">+ {{ __('Appointments') }}</button>
+                                                <button type="button" @click="applyToSelected('allow_appointments', false)" class="px-1.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border-l border-violet-500/30" title="Desactivar Citas a seleccionados">−</button>
+                                            </div>
+                                        @endif
+                                        @if($team->settings['microsites_enabled'] ?? false)
+                                            <div class="inline-flex rounded-lg overflow-hidden border border-pink-500/40 text-[10px] font-black uppercase">
+                                                <button type="button" @click="applyToSelected('allow_microsites', true)" class="px-2 py-1 bg-pink-500/20 hover:bg-pink-500/40 text-pink-200" title="Activar Micrositios a seleccionados">+ {{ __('Microsites') }}</button>
+                                                <button type="button" @click="applyToSelected('allow_microsites', false)" class="px-1.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border-l border-pink-500/30" title="Desactivar Micrositios a seleccionados">−</button>
+                                            </div>
+                                        @endif
+                                        @if($team->settings['allowances_enabled'] ?? false)
+                                            <div class="inline-flex rounded-lg overflow-hidden border border-teal-500/40 text-[10px] font-black uppercase">
+                                                <button type="button" @click="applyToSelected('allow_allowances', true)" class="px-2 py-1 bg-teal-500/20 hover:bg-teal-500/40 text-teal-200" title="Activar Dietas a seleccionados">+ Dietas</button>
+                                                <button type="button" @click="applyToSelected('allow_allowances', false)" class="px-1.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border-l border-teal-500/30" title="Desactivar Dietas a seleccionados">−</button>
+                                            </div>
+                                        @endif
+                                        <button type="button" @click="applyToSelected('all', true)" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-emerald-300" title="Activar todos los servicios a los seleccionados">✓ Todos</button>
+                                        <button type="button" @click="applyToSelected('all', false)" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-rose-300" title="Desactivar todos los servicios a los seleccionados">✕ Ninguno</button>
+                                        <button type="button" @click="clearSelection()" class="px-2 py-1 text-[10px] text-slate-400 hover:text-white underline">Limpiar</button>
+                                    </div>
+                                </template>
+
+                                <template x-if="selectedIds.length === 0 && hasChanges">
+                                    <span class="text-xs text-slate-200">
+                                        <span class="font-bold text-amber-300" x-text="dirtyChangesCount"></span> cambio(s) pendiente(s) en <span class="font-bold text-white" x-text="dirtyUserIds.length"></span> miembro(s)
+                                    </span>
+                                </template>
+                            </div>
+
+                            <!-- Botones de Descartar / Guardar -->
+                            <div class="flex items-center gap-2 ml-auto">
+                                <button type="button" x-show="hasChanges" @click="discardChanges()" :disabled="saving"
+                                        class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-200">
+                                    Descartar
+                                </button>
+                                <button type="button" x-show="hasChanges" @click="saveChanges()" :disabled="saving"
+                                        class="px-4 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black uppercase tracking-wider shadow">
+                                    <span x-show="!saving">💾 Guardar cambios (<span x-text="dirtyChangesCount"></span>)</span>
+                                    <span x-show="saving" x-cloak>Guardando...</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                @endif
 
                 @if ($invitations->isNotEmpty())
                     <div

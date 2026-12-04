@@ -224,6 +224,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/teams/{team}/members-surveys-bulk', [TeamMemberController::class, 'updateAllSurveys'])->name('teams.updateAllMembersSurveys');
     Route::patch('/teams/{team}/members-allowances-bulk', [TeamMemberController::class, 'updateAllAllowances'])->name('teams.updateAllMembersAllowances');
     Route::patch('/teams/{team}/members-revoke-all-bulk', [TeamMemberController::class, 'revokeAllPermissions'])->name('teams.revokeAllMembersPermissions');
+    Route::patch('/teams/{team}/members-permissions-sync', [TeamMemberController::class, 'syncPermissions'])->name('teams.syncMemberPermissions');
     Route::delete('/teams/{team}/members/{user}', [TeamMemberController::class, 'destroy'])->name('teams.removeMember');
     Route::delete('/teams/{team}/invitations/{invitation}', [TeamMemberController::class, 'destroyInvitation'])->name('teams.invitations.destroy');
     Route::post('/teams/order', [TeamController::class, 'updateOrder'])->name('teams.update-order');
@@ -335,6 +336,7 @@ Route::middleware('auth')->group(function () {
         Route::post('allowances/batch-csv', [\App\Http\Controllers\AllowanceController::class, 'batchCsv'])->name('teams.allowances.batch.csv');
         Route::post('allowances/batch-json', [\App\Http\Controllers\AllowanceController::class, 'batchJson'])->name('teams.allowances.batch.json');
         Route::post('allowances/batch-status', [\App\Http\Controllers\AllowanceController::class, 'batchStatus'])->name('teams.allowances.batch.status');
+        Route::post('allowances/sync-cth', [\App\Http\Controllers\AllowanceController::class, 'syncWithCth'])->name('teams.allowances.sync.cth');
         Route::put('allowances/settings', [\App\Http\Controllers\AllowanceController::class, 'updateSettings'])->name('teams.allowances.settings.update');
         Route::post('allowances/calculate-distance', [\App\Http\Controllers\AllowanceController::class, 'calculateDistance'])->name('teams.allowances.calculate-distance');
         Route::get('activities/{activity}/allowance-pdf', [\App\Http\Controllers\AllowanceController::class, 'pdf'])->name('teams.allowances.pdf');

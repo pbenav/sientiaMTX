@@ -30,6 +30,7 @@
     <div class="py-6 px-4 xl:px-8 space-y-6 pb-28"
          x-data="{
             showSettings: window.location.hash === '#config-entidad',
+            syncingCth: false,
             selectedIds: [],
             amountsMap: @js($selectableMap),
             allIds: @js(array_keys($selectableMap)),
@@ -74,6 +75,11 @@
         @if(session('success'))
             <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-sm font-bold">
                 {{ session('success') }}
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-sm font-bold">
+                {{ session('error') }}
             </div>
         @endif
 
@@ -126,11 +132,26 @@
             </form>
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-gray-800">
-                <button type="button" @click="showSettings = !showSettings" id="config-entidad"
-                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors">
-                    🏛️ Mi Entidad, Escudo y Tarifas
-                    <span x-text="showSettings ? '▲' : '▼'"></span>
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="showSettings = !showSettings" id="config-entidad"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors">
+                        🏛️ Mi Entidad, Escudo y Tarifas
+                        <span x-text="showSettings ? '▲' : '▼'"></span>
+                    </button>
+
+                    @if(auth()->user()->sync_with_cth)
+                        <form method="POST" action="{{ route('teams.allowances.sync.cth', $team) }}"
+                              @submit="syncingCth = true" class="inline">
+                            @csrf
+                            <button type="submit" :disabled="syncingCth"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black bg-sky-50 dark:bg-sky-900/20 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/40 transition-colors disabled:opacity-50"
+                                    title="Enviar todas tus dietas existentes de este equipo y tu configuración personal a sientiaCTH (sin duplicar)">
+                                <span x-show="!syncingCth">🔄 Sincronizar con CTH</span>
+                                <span x-show="syncingCth" x-cloak>⏳ Sincronizando con CTH...</span>
+                            </button>
+                        </form>
+                    @endif
+                </div>
 
                 <div class="flex flex-wrap items-center gap-2">
                     <a href="{{ route('teams.allowances.reports.pdf', array_merge(['team' => $team->id], $filters)) }}"
@@ -455,6 +476,15 @@
                             title="Exportar dietas seleccionadas en JSON (incluye adjuntos marcados, reimportable)">
                         📦 JSON
                     </button>
+                    @if(auth()->user()->sync_with_cth)
+                        <button type="button"
+                                @click="syncingCth = true; submitBatch('{{ route('teams.allowances.sync.cth', $team) }}', {}, false)"
+                                :disabled="syncingCth"
+                                class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors disabled:opacity-50"
+                                title="Sincronizar las dietas seleccionadas con sientiaCTH">
+                            🔄 Sync CTH
+                        </button>
+                    @endif
                     <button type="button"
                             @click="submitBatch('{{ route('teams.allowances.batch.status', $team) }}', { status: 'submitted' }, false)"
                             class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">

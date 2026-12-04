@@ -31,24 +31,32 @@ class SyncAllowanceSettingsWithCth implements ShouldQueue
 
     public function handle(): void
     {
+        $this->execute();
+    }
+
+    /**
+     * @return array{ok: bool, skipped: bool, status: ?int, error: ?string}
+     */
+    public function execute(): array
+    {
         if (self::$suppressOutbound) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Outbound suppressed'];
         }
 
         $user = User::find($this->userId);
         if (!$user || !$user->sync_with_cth) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Sincronización con CTH no activa'];
         }
 
         $setting = UserAllowanceSetting::where('user_id', $user->id)->first();
         if (!$setting) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => null];
         }
 
         $apiUrl = rtrim((string) ($user->cth_api_url ?: config('services.cth.url')), '/');
         $secret = $user->cth_api_token ?: config('services.cth.secret');
         if (!$apiUrl || !$secret) {
-            return;
+            return ['ok' => false, 'skipped' => true, 'status' => null, 'error' => 'Falta URL o token de CTH'];
         }
 
         $data = $setting->only([
@@ -66,7 +74,7 @@ class SyncAllowanceSettingsWithCth implements ShouldQueue
         }
 
         try {
-            Http::timeout(10)
+            $response = Http::timeout(15)
                 ->withHeaders(['X-S2S-Secret' => $secret])
                 ->withToken($secret)
                 ->acceptJson()
@@ -75,8 +83,14 @@ class SyncAllowanceSettingsWithCth implements ShouldQueue
                     'email'    => $user->email,
                     'settings' => $data,
                 ]);
+
+            if ($response->successful()) {
+                return ['ok' => true, 'skipped' => false, 'status' => $response->status(), 'error' => null];
+            }
+            return ['ok' => false, 'skipped' => false, 'status' => $response->status(), 'error' => 'HTTP ' . $response->status()];
         } catch (\Throwable $e) {
             Log::error('SyncAllowanceSettingsWithCth exception: ' . $e->getMessage());
+            return ['ok' => false, 'skipped' => false, 'status' => null, 'error' => $e->getMessage()];
         }
     }
 }

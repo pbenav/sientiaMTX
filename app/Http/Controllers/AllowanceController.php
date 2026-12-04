@@ -914,6 +914,97 @@ class AllowanceController extends Controller
     }
 
     /**
+     * Sincronización manual inmediata (síncrona) de dietas existentes y configuración personal con sientiaCTH.
+     * Si recibe ids[], sincroniza solo las seleccionadas; si no, sincroniza todas las dietas del usuario en el equipo.
+     */
+    public function syncWithCth(Request $request, Team $team)
+    {
+        $this->ensureTeamMember($team);
+        $user = auth()->user();
+
+        if (!$user->sync_with_cth) {
+            return back()->with('error', 'Debes activar primero la sincronización con sientiaCTH en tu perfil de usuario.');
+        }
+
+        $apiUrl = rtrim((string) ($user->cth_api_url ?: config('services.cth.url')), '/');
+        $secret = $user->cth_api_token ?: config('services.cth.secret');
+        if (!$apiUrl || !$secret) {
+            return back()->with('error', 'Falta configurar la URL o el token/secreto de CTH en tu perfil o en los ajustes del sistema.');
+        }
+
+        @set_time_limit(180);
+
+        $ids = collect($request->input('ids', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $isManager = $team->isManager($user);
+        $query = $team->activities()
+            ->where('type', 'allowance')
+            ->with(['creator'])
+            ->visibleTo($user, $isManager);
+
+        if (!empty($ids)) {
+            $query->whereIn('id', $ids);
+            if (!$isManager) {
+                $query->where('created_by_id', $user->id);
+            }
+        } else {
+            // Sincronización global desde cabecera: sincroniza las dietas del propio usuario en este equipo
+            $query->where('created_by_id', $user->id);
+        }
+
+        $activities = $query->orderBy('id')->get();
+
+        // Sincronizar también la configuración personal de entidad, escudo y tarifas
+        $settingsSynced = false;
+        if (class_exists(\App\Jobs\SyncAllowanceSettingsWithCth::class)) {
+            $settingsRes = (new \App\Jobs\SyncAllowanceSettingsWithCth($user->id))->execute();
+            $settingsSynced = !empty($settingsRes['ok']);
+        }
+
+        if ($activities->isEmpty()) {
+            if ($settingsSynced) {
+                return back()->with('success', 'Configuración de entidad y tarifas sincronizada con CTH. No había dietas pendientes de sincronizar en este equipo.');
+            }
+            return back()->with('success', 'No se encontraron dietas para sincronizar con CTH en este equipo.');
+        }
+
+        $synced = 0;
+        $skipped = 0;
+        $failed = 0;
+        $firstError = null;
+
+        foreach ($activities as $activity) {
+            $res = (new \App\Jobs\SyncAllowanceWithCth($activity->id))->execute();
+            if (!empty($res['ok'])) {
+                $synced++;
+            } elseif (!empty($res['skipped'])) {
+                $skipped++;
+                $firstError = $firstError ?: ($res['error'] ?? null);
+            } else {
+                $failed++;
+                $firstError = $firstError ?: ($res['error'] ?? null);
+            }
+        }
+
+        if ($failed === 0 && $synced > 0) {
+            $extra = $settingsSynced ? ' junto con tu configuración de entidad y tarifas' : '';
+            $skipTxt = $skipped > 0 ? " ({$skipped} omitida(s) por no tener sincronización activa)" : '';
+            return back()->with('success', "✅ Sincronizadas {$synced} dieta(s) con CTH{$extra}.{$skipTxt}");
+        }
+
+        if ($synced > 0) {
+            return back()->with('error', "Sincronización parcial con CTH: {$synced} enviada(s), {$failed} con error" . ($firstError ? " ({$firstError})" : '') . '.');
+        }
+
+        return back()->with('error', "No se pudo sincronizar ninguna dieta con CTH" . ($firstError ? ": {$firstError}" : '.'));
+    }
+
+    /**
      * Construye los datos filtrados y KPIs para los informes de dietas.
      */
     protected function buildReportQuery(Request $request, Team $team): array

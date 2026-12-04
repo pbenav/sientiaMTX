@@ -279,6 +279,89 @@ class TeamMemberController extends Controller
     }
 
     /**
+     * Sincroniza en una sola operación (sin recarga) los permisos de servicios activables
+     * (Encuestas, Citas Previas, Micrositios y Dietas) para uno o varios miembros concretos.
+     * Respeta paginación/filtros porque solo modifica los user_id incluidos en el payload.
+     */
+    public function syncPermissions(Request $request, Team $team)
+    {
+        $this->authorize('manageMembers', $team);
+
+        $validated = $request->validate([
+            'permissions' => 'required|array|min:1',
+            'permissions.*' => 'array',
+            'permissions.*.allow_surveys' => 'sometimes|boolean',
+            'permissions.*.allow_appointments' => 'sometimes|boolean',
+            'permissions.*.allow_microsites' => 'sometimes|boolean',
+            'permissions.*.allow_allowances' => 'sometimes|boolean',
+        ]);
+
+        $enabledColumns = [];
+        if ($team->settings['surveys_enabled'] ?? false) {
+            $enabledColumns[] = 'allow_surveys';
+        }
+        if ($team->settings['has_appointments'] ?? false) {
+            $enabledColumns[] = 'allow_appointments';
+        }
+        if ($team->settings['microsites_enabled'] ?? false) {
+            $enabledColumns[] = 'allow_microsites';
+        }
+        if ($team->settings['allowances_enabled'] ?? false) {
+            $enabledColumns[] = 'allow_allowances';
+        }
+
+        if (empty($enabledColumns)) {
+            $msg = 'No hay módulos activables habilitados en este equipo.';
+            return $request->expectsJson()
+                ? response()->json(['ok' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        $memberIdsInTeam = \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->flip();
+
+        $updatedUsers = 0;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($team, $validated, $enabledColumns, $memberIdsInTeam, &$updatedUsers) {
+            foreach ($validated['permissions'] as $userId => $flags) {
+                $uid = (int) $userId;
+                if (!$memberIdsInTeam->has($uid)) {
+                    continue;
+                }
+
+                $update = [];
+                foreach ($enabledColumns as $col) {
+                    if (array_key_exists($col, $flags)) {
+                        $update[$col] = (bool) $flags[$col];
+                    }
+                }
+
+                if (!empty($update)) {
+                    \Illuminate\Support\Facades\DB::table('team_user')
+                        ->where('team_id', $team->id)
+                        ->where('user_id', $uid)
+                        ->update($update);
+                    $updatedUsers++;
+                }
+            }
+        });
+
+        $msg = "Permisos actualizados correctamente para {$updatedUsers} miembro(s).";
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'updated_users' => $updatedUsers,
+                'message' => $msg,
+            ]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    /**
      * Habilitar o deshabilitar cita previa para TODOS los miembros del equipo masivamente
      */
     public function updateAllAppointments(Request $request, Team $team)
@@ -286,18 +369,16 @@ class TeamMemberController extends Controller
         $this->authorize('manageMembers', $team);
 
         $allow = $request->boolean('allow');
-        $memberIds = $team->members()->pluck('users.id')->toArray();
-
-        if (!empty($memberIds)) {
-            foreach ($memberIds as $id) {
-                $team->members()->updateExistingPivot($id, [
-                    'allow_appointments' => $allow
-                ]);
-            }
-        }
+        \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->update(['allow_appointments' => $allow]);
 
         $statusText = $allow ? 'habilitado' : 'deshabilitado';
-        return back()->with('success', "Se ha {$statusText} el acceso al portal de citas previas para todos los miembros del equipo.");
+        $msg = "Se ha {$statusText} el acceso al portal de citas previas para todos los miembros del equipo.";
+
+        return $request->expectsJson()
+            ? response()->json(['ok' => true, 'field' => 'allow_appointments', 'value' => $allow, 'message' => $msg])
+            : back()->with('success', $msg);
     }
 
     /**
@@ -308,18 +389,16 @@ class TeamMemberController extends Controller
         $this->authorize('manageMembers', $team);
 
         $allow = $request->boolean('allow');
-        $memberIds = $team->members()->pluck('users.id')->toArray();
-
-        if (!empty($memberIds)) {
-            foreach ($memberIds as $id) {
-                $team->members()->updateExistingPivot($id, [
-                    'allow_microsites' => $allow
-                ]);
-            }
-        }
+        \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->update(['allow_microsites' => $allow]);
 
         $statusText = $allow ? 'habilitado' : 'deshabilitado';
-        return back()->with('success', "Se ha {$statusText} el acceso a los micrositios para todos los miembros del equipo.");
+        $msg = "Se ha {$statusText} el acceso a los micrositios para todos los miembros del equipo.";
+
+        return $request->expectsJson()
+            ? response()->json(['ok' => true, 'field' => 'allow_microsites', 'value' => $allow, 'message' => $msg])
+            : back()->with('success', $msg);
     }
 
     /**
@@ -330,18 +409,16 @@ class TeamMemberController extends Controller
         $this->authorize('manageMembers', $team);
 
         $allow = $request->boolean('allow');
-        $memberIds = $team->members()->pluck('users.id')->toArray();
-
-        if (!empty($memberIds)) {
-            foreach ($memberIds as $id) {
-                $team->members()->updateExistingPivot($id, [
-                    'allow_surveys' => $allow
-                ]);
-            }
-        }
+        \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->update(['allow_surveys' => $allow]);
 
         $statusText = $allow ? 'habilitado' : 'deshabilitado';
-        return back()->with('success', "Se ha {$statusText} el acceso a las encuestas para todos los miembros del equipo.");
+        $msg = "Se ha {$statusText} el acceso a las encuestas para todos los miembros del equipo.";
+
+        return $request->expectsJson()
+            ? response()->json(['ok' => true, 'field' => 'allow_surveys', 'value' => $allow, 'message' => $msg])
+            : back()->with('success', $msg);
     }
 
     /**
@@ -352,41 +429,39 @@ class TeamMemberController extends Controller
         $this->authorize('manageMembers', $team);
 
         $allow = $request->boolean('allow');
-        $memberIds = $team->members()->pluck('users.id')->toArray();
-
-        if (!empty($memberIds)) {
-            foreach ($memberIds as $id) {
-                $team->members()->updateExistingPivot($id, [
-                    'allow_allowances' => $allow
-                ]);
-            }
-        }
+        \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->update(['allow_allowances' => $allow]);
 
         $statusText = $allow ? 'habilitado' : 'deshabilitado';
-        return back()->with('success', "Se ha {$statusText} el acceso a Dietas y Desplazamientos para todos los miembros del equipo.");
+        $msg = "Se ha {$statusText} el acceso a Dietas y Desplazamientos para todos los miembros del equipo.";
+
+        return $request->expectsJson()
+            ? response()->json(['ok' => true, 'field' => 'allow_allowances', 'value' => $allow, 'message' => $msg])
+            : back()->with('success', $msg);
     }
 
     /**
-     * Deshabilitar todos los módulos (citas, micrositios, encuestas) para TODOS los miembros del equipo masivamente
+     * Deshabilitar todos los módulos (citas, micrositios, encuestas, dietas) para TODOS los miembros del equipo masivamente
      */
     public function revokeAllPermissions(Request $request, Team $team)
     {
         $this->authorize('manageMembers', $team);
 
-        $memberIds = $team->members()->pluck('users.id')->toArray();
+        \Illuminate\Support\Facades\DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->update([
+                'allow_appointments' => false,
+                'allow_microsites' => false,
+                'allow_surveys' => false,
+                'allow_allowances' => false,
+            ]);
 
-        if (!empty($memberIds)) {
-            foreach ($memberIds as $id) {
-                $team->members()->updateExistingPivot($id, [
-                    'allow_appointments' => false,
-                    'allow_microsites' => false,
-                    'allow_surveys' => false,
-                    'allow_allowances' => false
-                ]);
-            }
-        }
+        $msg = 'Se han revocado todos los accesos (Citas Previas, Micrositios, Encuestas y Dietas) para todos los miembros del equipo.';
 
-        return back()->with('success', "Se han revocado todos los accesos (Citas Previas, Micrositios, Encuestas y Dietas) para todos los miembros del equipo.");
+        return $request->expectsJson()
+            ? response()->json(['ok' => true, 'revoked_all' => true, 'message' => $msg])
+            : back()->with('success', $msg);
     }
 
     /**
