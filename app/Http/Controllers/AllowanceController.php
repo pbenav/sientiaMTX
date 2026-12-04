@@ -919,7 +919,7 @@ class AllowanceController extends Controller
      */
     public function syncWithCth(Request $request, Team $team)
     {
-        $this->ensureTeamMember($team);
+        $this->ensureAllowancesEnabled($team);
         $user = auth()->user();
 
         if (!$user->sync_with_cth) {
