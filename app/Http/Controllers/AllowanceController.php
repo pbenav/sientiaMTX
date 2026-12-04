@@ -6,15 +6,18 @@
 namespace App\Http\Controllers;
 
 use App\Factories\ActivityFactory;
+use App\Jobs\ProcessAllowanceExportJob;
 use App\Models\Activity;
 use App\Models\ActivityAttachment;
 use App\Models\Activities\AllowanceActivity;
 use App\Models\AllowanceRoute;
+use App\Models\ExportJob;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\UserAllowanceSetting;
 use App\Services\Ai\GeminiService;
 use App\Services\AllowancePdfComposer;
+use App\Services\ExportGuardService;
 use App\Services\RouteDistanceService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -40,7 +43,7 @@ class AllowanceController extends Controller
     /**
      * Genera el PDF oficial "JUSTIFICACIÓN DE DIETAS" clonando el formato oficial.
      */
-    public function pdf(Request $request, Team $team, Activity $activity, AllowancePdfComposer $pdfComposer)
+    public function pdf(Request $request, Team $team, Activity $activity, AllowancePdfComposer $pdfComposer, ExportGuardService $exportGuard)
     {
         $this->ensureAllowancesEnabled($team);
         if ($activity->team_id !== $team->id || $activity->type !== 'allowance') {
@@ -50,38 +53,40 @@ class AllowanceController extends Controller
             abort(403);
         }
 
-        /** @var AllowanceActivity $allowance */
-        $allowance = $activity->asSubtype();
-        $data = $allowance->getAllowanceData();
-        $owner = $activity->creator ?? auth()->user();
-        $userSettings = UserAllowanceSetting::forUser($owner);
+        return $exportGuard->runWithSyncSlot(function () use ($request, $team, $activity, $pdfComposer) {
+            /** @var AllowanceActivity $allowance */
+            $allowance = $activity->asSubtype();
+            $data = $allowance->getAllowanceData();
+            $owner = $activity->creator ?? auth()->user();
+            $userSettings = UserAllowanceSetting::forUser($owner);
 
-        $pdfBytes = Pdf::loadView('pdf.allowance-justification', [
-            'activity'     => $allowance,
-            'team'         => $team,
-            'data'         => $data,
-            'logoDataUri'  => $userSettings->logo_data_uri,
-            'owner'        => $owner,
-        ])->setPaper('a4', 'portrait')->output();
+            $pdfBytes = Pdf::loadView('pdf.allowance-justification', [
+                'activity'     => $allowance,
+                'team'         => $team,
+                'data'         => $data,
+                'logoDataUri'  => $userSettings->logo_data_uri,
+                'owner'        => $owner,
+            ])->setPaper('a4', 'portrait')->output();
 
-        $includeTickets = $request->boolean('include_tickets', false);
-        $includeAccreditations = $request->boolean('include_accreditations', false);
+            $includeTickets = $request->boolean('include_tickets', false);
+            $includeAccreditations = $request->boolean('include_accreditations', false);
 
-        if ($includeTickets || $includeAccreditations) {
-            $activity->loadMissing('attachments');
-            $annexItems = $this->collectComposerAttachments(collect([$activity]), $includeTickets, $includeAccreditations);
-            if (!empty($annexItems)) {
-                $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
+            if ($includeTickets || $includeAccreditations) {
+                $activity->loadMissing('attachments');
+                $annexItems = $this->collectComposerAttachments(collect([$activity]), $includeTickets, $includeAccreditations);
+                if (!empty($annexItems)) {
+                    $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
+                }
             }
-        }
 
-        $filename = 'justificacion-dieta-' . Str::slug($activity->title) . '-' . ($data['travel_date'] ?: date('Y-m-d')) . '.pdf';
-        $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
+            $filename = 'justificacion-dieta-' . Str::slug($activity->title) . '-' . ($data['travel_date'] ?: date('Y-m-d')) . '.pdf';
+            $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
 
-        return response($pdfBytes, 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
-        ]);
+            return response($pdfBytes, 200, [
+                'Content-Type'        => 'application/pdf',
+                'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
+            ]);
+        });
     }
 
     /**
@@ -186,31 +191,47 @@ class AllowanceController extends Controller
     }
 
     /**
-     * Exporta el informe resumido de dietas en PDF (desde - hasta).
+     * Exporta el informe resumido de dietas en PDF (encolado en `exports` con caché por huella y rate limit).
      */
-    public function exportReportPdf(Request $request, Team $team)
+    public function exportReportPdf(Request $request, Team $team, ExportGuardService $exportGuard)
     {
         $this->ensureAllowancesEnabled($team);
         if (auth()->user()->cannot('view', $team)) {
             abort(403);
         }
 
-        [$items, $filters, $kpis] = $this->buildReportQuery($request, $team);
-        $userSettings = UserAllowanceSetting::forUser(auth()->user());
+        $user = auth()->user();
+        $filters = [
+            'from'    => $request->input('from', now()->startOfYear()->format('Y-m-d')),
+            'to'      => $request->input('to', now()->endOfYear()->format('Y-m-d')),
+            'status'  => (string) $request->input('status', ''),
+            'user_id' => (string) $request->input('user_id', ''),
+            'search'  => trim((string) $request->input('search', '')),
+        ];
 
-        $pdf = Pdf::loadView('pdf.allowance-report', [
-            'team'        => $team,
-            'items'       => $items,
+        $maxUpdated = $team->activities()->where('type', 'allowance')->max('updated_at');
+        $fingerprint = $exportGuard->makeFingerprint([
+            'v'           => 1,
+            'type'        => 'allowance_report_pdf',
+            'team_id'     => $team->id,
+            'user_id'     => $user->id,
             'filters'     => $filters,
-            'kpis'        => $kpis,
-            'logoDataUri' => $userSettings->logo_data_uri,
-            'entityName'  => $userSettings->entity_name ?: $team->name,
-            'generatedBy' => auth()->user(),
-        ])->setPaper('a4', 'landscape');
+            'max_updated' => (string) $maxUpdated,
+        ]);
 
-        $filename = 'informe-dietas-' . ($filters['from'] ?: 'inicio') . '-a-' . ($filters['to'] ?: date('Y-m-d')) . '.pdf';
-
-        return $pdf->download($filename);
+        return $this->enqueueOrReturnCachedExport(
+            $request,
+            $exportGuard,
+            $user,
+            $team,
+            'allowance_report_pdf',
+            'Informe PDF (' . ($filters['from'] ?: 'inicio') . ' a ' . ($filters['to'] ?: 'hoy') . ')',
+            $fingerprint,
+            ['filters' => $filters],
+            1,
+            'pdf',
+            false
+        );
     }
 
     /**
@@ -564,9 +585,9 @@ class AllowanceController extends Controller
     }
 
     /**
-     * Genera un único Dossier PDF con las dietas seleccionadas (portada resumen + 1 hoja oficial por dieta + anexo opcional de tickets).
+     * Encola (o devuelve desde caché) un Dossier PDF con las dietas seleccionadas (portada + hojas oficiales + anexos).
      */
-    public function batchPdf(Request $request, Team $team, AllowancePdfComposer $pdfComposer)
+    public function batchPdf(Request $request, Team $team, ExportGuardService $exportGuard)
     {
         $this->ensureAllowancesEnabled($team);
         if (auth()->user()->cannot('view', $team)) {
@@ -588,71 +609,60 @@ class AllowanceController extends Controller
         $activities = $team->activities()
             ->where('type', 'allowance')
             ->whereIn('id', $validated['ids'])
-            ->with(['creator', 'attachments'])
             ->visibleTo($user, $isManager)
             ->get()
-            ->filter(fn(Activity $a) => $user->can('view', $a))
-            ->sortBy(fn(Activity $a) => data_get($a->metadata, 'travel_date') ?: $a->created_at?->format('Y-m-d'))
+            ->filter(fn (Activity $a) => $user->can('view', $a))
             ->values();
 
         if ($activities->isEmpty()) {
-            return back()->with('error', 'No se seleccionaron dietas válidas para imprimir.');
+            $msg = 'No se seleccionaron dietas válidas para imprimir.';
+            return $request->expectsJson()
+                ? response()->json(['ok' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
         }
 
+        $validIds = $activities->pluck('id')->map(fn ($i) => (int) $i)->sort()->values()->all();
         $includeSummary = $request->has('include_summary')
             ? $request->boolean('include_summary')
-            : ($activities->count() > 1);
+            : (count($validIds) > 1);
         $includeTickets = $request->boolean('include_tickets', false);
         $includeAccreditations = $request->boolean('include_accreditations', false);
+        $inline = $request->boolean('inline', false);
 
-        $entries = [];
-        $logoCache = [];
-
-        foreach ($activities as $act) {
-            /** @var AllowanceActivity $sub */
-            $sub = $act->asSubtype();
-            $data = $sub->getAllowanceData();
-            $owner = $act->creator ?? $user;
-            $ownerKey = $owner ? $owner->id : 0;
-
-            if (!array_key_exists($ownerKey, $logoCache)) {
-                $logoCache[$ownerKey] = UserAllowanceSetting::forUser($owner)->logo_data_uri;
-            }
-
-            $entries[] = [
-                'uuid'        => $act->uuid,
-                'title'       => $act->title,
-                'data'        => $data,
-                'logoDataUri' => $logoCache[$ownerKey],
-                'ownerName'   => $owner?->name ?? '',
-            ];
-        }
-
-        $userSettings = UserAllowanceSetting::forUser($user);
-        $pdfBytes = Pdf::loadView('pdf.allowance-batch', [
-            'entries'            => $entries,
-            'includeSummary'     => $includeSummary,
-            'receiptAnnexes'     => [],
-            'userSettings'       => $userSettings,
-            'summaryLogoDataUri' => $userSettings->logo_data_uri,
-            'teamName'           => $team->name,
-            'generatedBy'        => $user,
-        ])->setPaper('a4', 'portrait')->output();
-
-        if ($includeTickets || $includeAccreditations) {
-            $annexItems = $this->collectComposerAttachments($activities, $includeTickets, $includeAccreditations);
-            if (!empty($annexItems)) {
-                $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
-            }
-        }
-
-        $filename = 'dossier-dietas-' . count($entries) . '-registros-' . date('Ymd-His') . '.pdf';
-        $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
-
-        return response($pdfBytes, 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
+        $maxUpdated = $activities->max('updated_at');
+        $attCount = ActivityAttachment::whereIn('activity_id', $validIds)->count();
+        $fingerprint = $exportGuard->makeFingerprint([
+            'v'                      => 1,
+            'type'                   => 'allowance_batch_pdf',
+            'team_id'                => $team->id,
+            'ids'                    => $validIds,
+            'include_summary'        => $includeSummary,
+            'include_tickets'        => $includeTickets,
+            'include_accreditations' => $includeAccreditations,
+            'max_updated'            => (string) $maxUpdated,
+            'att_count'              => $attCount,
         ]);
+
+        $label = ($inline ? 'Vista previa PDF' : 'Dossier PDF') . ' (' . count($validIds) . ' dieta' . (count($validIds) > 1 ? 's' : '') . ')';
+
+        return $this->enqueueOrReturnCachedExport(
+            $request,
+            $exportGuard,
+            $user,
+            $team,
+            'allowance_batch_pdf',
+            $label,
+            $fingerprint,
+            [
+                'ids'                    => $validIds,
+                'include_summary'        => $includeSummary,
+                'include_tickets'        => $includeTickets,
+                'include_accreditations' => $includeAccreditations,
+            ],
+            count($validIds),
+            'pdf',
+            $inline
+        );
     }
 
     /**
@@ -774,9 +784,9 @@ class AllowanceController extends Controller
     }
 
     /**
-     * Exporta las dietas seleccionadas a JSON (esquema v2 reimportable, incluyendo tickets y documentos acreditativos).
+     * Encola (o devuelve desde caché) la exportación JSON v2 en lote (streaming a disco en cola `exports`).
      */
-    public function batchJson(Request $request, Team $team, ActivityFactory $activityFactory)
+    public function batchJson(Request $request, Team $team, ExportGuardService $exportGuard)
     {
         $this->ensureAllowancesEnabled($team);
         if (auth()->user()->cannot('view', $team)) {
@@ -796,58 +806,127 @@ class AllowanceController extends Controller
         $activities = $team->activities()
             ->where('type', 'allowance')
             ->whereIn('id', $validated['ids'])
-            ->with(['creator', 'attachments', 'skills', 'tags'])
             ->visibleTo($user, $isManager)
             ->get()
-            ->filter(fn(Activity $a) => $user->can('view', $a))
-            ->sortBy(fn(Activity $a) => data_get($a->metadata, 'travel_date') ?: $a->created_at?->format('Y-m-d'))
+            ->filter(fn (Activity $a) => $user->can('view', $a))
             ->values();
 
         if ($activities->isEmpty()) {
-            return back()->with('error', 'No se seleccionaron dietas válidas para exportar.');
+            $msg = 'No se seleccionaron dietas válidas para exportar.';
+            return $request->expectsJson()
+                ? response()->json(['ok' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
         }
 
+        $validIds = $activities->pluck('id')->map(fn ($i) => (int) $i)->sort()->values()->all();
         $includeTickets = $request->has('include_tickets') ? $request->boolean('include_tickets') : true;
         $includeAccreditations = $request->has('include_accreditations') ? $request->boolean('include_accreditations') : true;
-        $includeAnyAtt = $includeTickets || $includeAccreditations;
 
-        $exportedItems = [];
-        foreach ($activities as $act) {
-            $item = $activityFactory->exportToJson($act, false, $user->id, $includeAnyAtt);
-            if (!empty($item['attachments'])) {
-                $item['attachments'] = array_values(array_filter($item['attachments'], function ($att) use ($includeTickets, $includeAccreditations) {
-                    $cat = $att['category'] ?? 'attachment';
-                    if ($cat === 'receipt') return $includeTickets;
-                    if ($cat === 'accreditation') return $includeAccreditations;
-                    return true;
-                }));
-                if (empty($item['attachments'])) {
-                    unset($item['attachments']);
-                }
-            }
-            $exportedItems[] = $item;
-        }
-
-        if (count($exportedItems) === 1) {
-            $payload = $exportedItems[0];
-            $filename = 'dieta-' . Str::slug($activities->first()->title) . '-' . date('Ymd-His') . '.json';
-        } else {
-            $payload = [
-                '$schema'     => 'https://sientia.com/schemas/activity-batch-v2.json',
-                'version'     => 'sientia_activity_batch_v2',
-                'exported_at' => now()->toIso8601String(),
-                'team_name'   => $team->name,
-                'count'       => count($exportedItems),
-                'activities'  => $exportedItems,
-            ];
-            $filename = 'dietas-lote-' . count($exportedItems) . '-' . date('Ymd-His') . '.json';
-        }
-
-        return response()->streamDownload(function () use ($payload) {
-            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-        }, $filename, [
-            'Content-Type' => 'application/json; charset=UTF-8',
+        $maxUpdated = $activities->max('updated_at');
+        $attCount = ActivityAttachment::whereIn('activity_id', $validIds)->count();
+        $fingerprint = $exportGuard->makeFingerprint([
+            'v'                      => 1,
+            'type'                   => 'allowance_batch_json',
+            'team_id'                => $team->id,
+            'ids'                    => $validIds,
+            'include_tickets'        => $includeTickets,
+            'include_accreditations' => $includeAccreditations,
+            'max_updated'            => (string) $maxUpdated,
+            'att_count'              => $attCount,
         ]);
+
+        $label = 'Exportación JSON (' . count($validIds) . ' dieta' . (count($validIds) > 1 ? 's' : '') . ')';
+
+        return $this->enqueueOrReturnCachedExport(
+            $request,
+            $exportGuard,
+            $user,
+            $team,
+            'allowance_batch_json',
+            $label,
+            $fingerprint,
+            [
+                'ids'                    => $validIds,
+                'include_tickets'        => $includeTickets,
+                'include_accreditations' => $includeAccreditations,
+            ],
+            count($validIds),
+            'json',
+            false
+        );
+    }
+
+    /**
+     * Centraliza caché por huella, rate limit, encolado en `exports` y respuesta síncrona/asíncrona.
+     */
+    protected function enqueueOrReturnCachedExport(
+        Request $request,
+        ExportGuardService $exportGuard,
+        User $user,
+        Team $team,
+        string $type,
+        string $label,
+        string $fingerprint,
+        array $payload,
+        int $itemCount,
+        string $format,
+        bool $inline
+    ) {
+        if ($cached = $exportGuard->findCachedReady($user->id, $team->id, $type, $fingerprint)) {
+            if ((bool) $cached->inline !== $inline) {
+                $cached->inline = $inline;
+                $cached->saveQuietly();
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok'     => true,
+                    'cached' => true,
+                    'job'    => $cached->toFrontendArray(true),
+                ]);
+            }
+
+            return redirect()->route('exports.download', ['uuid' => $cached->uuid, 'inline' => $inline ? 1 : 0]);
+        }
+
+        if ($guardError = $exportGuard->checkCanEnqueue($user->id, $itemCount, $format)) {
+            return $request->expectsJson()
+                ? response()->json(['ok' => false, 'message' => $guardError], 429)
+                : back()->with('error', $guardError);
+        }
+
+        $exportJob = ExportJob::create([
+            'user_id'     => $user->id,
+            'team_id'     => $team->id,
+            'type'        => $type,
+            'label'       => $label,
+            'fingerprint' => $fingerprint,
+            'payload'     => $payload,
+            'status'      => ExportJob::STATUS_QUEUED,
+            'inline'      => $inline,
+            'expires_at'  => now()->addHours(24),
+        ]);
+
+        ProcessAllowanceExportJob::dispatch($exportJob->id)->onQueue('exports');
+        $exportJob->refresh();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok'     => true,
+                'cached' => false,
+                'job'    => $exportJob->toFrontendArray(false),
+            ]);
+        }
+
+        if ($exportJob->status === ExportJob::STATUS_READY) {
+            return redirect()->route('exports.download', ['uuid' => $exportJob->uuid, 'inline' => $inline ? 1 : 0]);
+        }
+
+        if ($exportJob->status === ExportJob::STATUS_FAILED) {
+            return back()->with('error', $exportJob->error_message ?: 'No se pudo generar la exportación.');
+        }
+
+        return back()->with('success', "⏳ {$label} encolada. Se descargará automáticamente en cuanto esté lista.");
     }
 
     /**

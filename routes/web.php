@@ -92,6 +92,12 @@ Route::post('agreements/signature/{team}/{activity}', [\App\Http\Controllers\Agr
 Route::get('/agreements/signature/success', [\App\Http\Controllers\AgreementSignatureController::class, 'success'])->name('agreements.signature.success');
 
 // Portal de firma para miembro INTERNO autenticado (redirige al portal AutoFirma sin URL firmada)
+Route::middleware('auth')->group(function () {
+    Route::get('exports/recent', [\App\Http\Controllers\ExportJobController::class, 'recent'])->name('exports.recent');
+    Route::get('exports/{uuid}/status', [\App\Http\Controllers\ExportJobController::class, 'status'])->name('exports.status');
+    Route::get('exports/{uuid}/download', [\App\Http\Controllers\ExportJobController::class, 'download'])->name('exports.download');
+});
+
 Route::middleware('auth')->get('agreements/signature/{team}/{activity}/internal', [\App\Http\Controllers\AgreementSignatureController::class, 'showInternal'])
     ->name('agreements.signature.show-internal')
     ->withoutScopedBindings();

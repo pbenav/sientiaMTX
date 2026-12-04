@@ -38,6 +38,9 @@ Schedule::command('app:purge-ghost-sessions --threshold=60')->everyThirtyMinutes
 // Purga automática de cuentas inactivas (Aviso y Eliminación) — Cada día a las 03:00
 Schedule::command('app:purge-inactive-accounts')->dailyAt('03:00');
 
+// Limpieza automática de ficheros de exportación privados expirados (>24h) — Cada día a las 03:30
+Schedule::command('exports:cleanup')->dailyAt('03:30');
+
 // Recompensa de XP por la calidad de tareas vencidas — cada hora
 Schedule::command('task:reward-quality')->hourly();
 
