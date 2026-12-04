@@ -57,6 +57,58 @@ class AllowanceActivity extends Activity implements ExportableActivityInterface
     }
 
     /**
+     * Resuelve las fechas canónicas de inicio (scheduled_date) y fin (due_date)
+     * a partir de travel_date, travel_end_date y travel_schedule de metadata.
+     *
+     * @return array{scheduled_date: ?\Carbon\Carbon, due_date: ?\Carbon\Carbon}
+     */
+    public static function resolveScheduleDates(array $meta): array
+    {
+        if (empty($meta['travel_date'])) {
+            return ['scheduled_date' => null, 'due_date' => null];
+        }
+
+        try {
+            $start = \Carbon\Carbon::parse($meta['travel_date']);
+        } catch (\Throwable) {
+            return ['scheduled_date' => null, 'due_date' => null];
+        }
+
+        $end = null;
+        if (!empty($meta['travel_end_date'])) {
+            try {
+                $end = \Carbon\Carbon::parse($meta['travel_end_date']);
+            } catch (\Throwable) {
+                $end = $start->copy();
+            }
+        }
+
+        $schedule = (string) ($meta['travel_schedule'] ?? '');
+        if (preg_match_all('/\b(\d{1,2}):(\d{2})\b/', $schedule, $hm) && !empty($hm[0])) {
+            $start->setTime(min(23, (int) $hm[1][0]), min(59, (int) $hm[2][0]));
+            if (count($hm[0]) >= 2) {
+                $end = ($end ?? $start->copy())->setTime(min(23, (int) $hm[1][1]), min(59, (int) $hm[2][1]));
+            } elseif ($end) {
+                $end->setTime(23, 59);
+            }
+        } else {
+            $start->setTime(9, 0);
+            if ($end) {
+                $end->setTime(18, 0);
+            }
+        }
+
+        if ($end && $end->lt($start)) {
+            $end = $start->copy()->addHour();
+        }
+
+        return [
+            'scheduled_date' => $start,
+            'due_date'       => $end,
+        ];
+    }
+
+    /**
      * Calcula y normaliza los importes del bloque A, bloque B y total A+B en el array metadata.
      */
     public static function normalizeMetadataTotals(array $meta, ?UserAllowanceSetting $defaults = null): array

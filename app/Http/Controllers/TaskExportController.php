@@ -138,7 +138,7 @@ class TaskExportController extends Controller
                 'description'          => $task->description,
                 'priority'             => $task->priority,
                 'urgency'              => $task->urgency,
-                'status'               => 'pending',
+                'status'               => ['value' => 'pending'],
                 'progress_percentage'  => 0,
                 'scheduled_date'       => $task->scheduled_date,
                 'due_date'             => $task->due_date,
@@ -207,6 +207,48 @@ class TaskExportController extends Controller
                 \App\Models\ActivityAssignment::insert($assignments);
             }
 
+            // 5. Duplicar adjuntos, tickets y documentos acreditativos
+            $task->loadMissing('attachments');
+            foreach ($task->attachments as $att) {
+                if ($att->disk === 'google_drive') {
+                    \App\Models\ActivityAttachment::create([
+                        'uuid'           => Str::uuid()->toString(),
+                        'activity_id'    => $new->id,
+                        'uploaded_by_id' => $user->id,
+                        'file_name'      => $att->file_name,
+                        'file_path'      => $att->file_path,
+                        'disk'           => 'google_drive',
+                        'mime_type'      => $att->mime_type,
+                        'file_size'      => $att->file_size,
+                        'label'          => $att->label,
+                        'category'       => $att->category ?: 'attachment',
+                        'receipt_type'   => $att->receipt_type,
+                        'amount'         => $att->amount,
+                        'sha256'         => $att->sha256,
+                    ]);
+                } elseif ($att->file_path && \Illuminate\Support\Facades\Storage::disk($att->disk)->exists($att->file_path)) {
+                    $ext = pathinfo($att->file_name, PATHINFO_EXTENSION);
+                    $copyName = Str::uuid()->toString() . ($ext ? '.' . $ext : '');
+                    $copyPath = "activities/{$new->id}/{$copyName}";
+                    \Illuminate\Support\Facades\Storage::disk($att->disk)->copy($att->file_path, $copyPath);
+                    \App\Models\ActivityAttachment::create([
+                        'uuid'           => Str::uuid()->toString(),
+                        'activity_id'    => $new->id,
+                        'uploaded_by_id' => $user->id,
+                        'file_name'      => $att->file_name,
+                        'file_path'      => $copyPath,
+                        'disk'           => $att->disk,
+                        'mime_type'      => $att->mime_type,
+                        'file_size'      => $att->file_size,
+                        'label'          => $att->label,
+                        'category'       => $att->category ?: 'attachment',
+                        'receipt_type'   => $att->receipt_type,
+                        'amount'         => $att->amount,
+                        'sha256'         => $att->sha256,
+                    ]);
+                }
+            }
+
             // Crear registro de historial
             $new->histories()->create([
                 'user_id' => $user->id,
@@ -236,8 +278,8 @@ class TaskExportController extends Controller
             return response()->json(['success' => false, 'message' => __('No tienes permisos para crear tareas en este equipo.')], 403);
         }
         $request->validate([
-            'file'         => 'required_without:json_content|file|mimes:json|max:2048', // Max 2MB
-            'json_content' => 'required_without:file|string|max:2000000|nullable'       // Max ~2MB en texto
+            'file'         => 'required_without:json_content|file|mimes:json,txt|max:25600', // Max 25MB (incluye adjuntos base64)
+            'json_content' => 'required_without:file|string|max:30000000|nullable'
         ]);
 
         if ($request->hasFile('file')) {
@@ -247,6 +289,31 @@ class TaskExportController extends Controller
         }
 
         try {
+            $decoded = json_decode($json, true);
+            if (is_array($decoded) && ($decoded['version'] ?? null) === 'sientia_activity_batch_v2' && is_array($decoded['activities'] ?? null)) {
+                $created = DB::transaction(function () use ($team, $decoded) {
+                    $list = [];
+                    foreach ($decoded['activities'] as $item) {
+                        if (!is_array($item)) continue;
+                        $list[] = $this->activityFactory->makeFromJson($team, json_encode($item));
+                    }
+                    return $list;
+                });
+
+                $count = count($created);
+                $redirectUrl = ($count === 1)
+                    ? route('teams.activities.show', [$team, $created[0]])
+                    : ((collect($created)->every(fn($a) => $a->type === 'allowance'))
+                        ? route('teams.allowances.reports', $team)
+                        : route('teams.activities.index', $team));
+
+                return response()->json([
+                    'success' => true,
+                    'message' => "Se importaron {$count} actividad(es) correctamente.",
+                    'url'     => $redirectUrl,
+                ]);
+            }
+
             $task = $this->activityFactory->makeFromJson($team, $json);
             return response()->json([
                 'success' => true, 
@@ -283,7 +350,8 @@ class TaskExportController extends Controller
         }
 
         $includePrivateNotes = $request->boolean('include_private_notes', false);
-        $data = $this->activityFactory->exportToJson($task, $includePrivateNotes, auth()->id());
+        $includeAttachments = $request->boolean('include_attachments', true);
+        $data = $this->activityFactory->exportToJson($task, $includePrivateNotes, auth()->id(), $includeAttachments);
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json($data);

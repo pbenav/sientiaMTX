@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Factories\ActivityFactory;
 use App\Models\Activity;
 use App\Models\ActivityAttachment;
 use App\Models\Activities\AllowanceActivity;
@@ -232,6 +233,7 @@ class AllowanceController extends Controller
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, [
                 'Fecha viaje',
+                'Fecha fin',
                 'Asunto / Evento',
                 'Destino',
                 'Beneficiario',
@@ -248,6 +250,7 @@ class AllowanceController extends Controller
                 'Total B (€)',
                 'TOTAL A+B (€)',
                 'Nº Tickets',
+                'Nº Acreditativos',
                 'Fecha presentación',
                 'Fecha cobro',
             ], ';');
@@ -255,7 +258,8 @@ class AllowanceController extends Controller
             foreach ($items as $item) {
                 $d = $item['data'];
                 fputcsv($out, [
-                    $d['travel_date'] ?? '',
+                    !empty($d['travel_date']) ? Carbon::parse($d['travel_date'])->format('d/m/Y') : '',
+                    !empty($d['travel_end_date']) ? Carbon::parse($d['travel_end_date'])->format('d/m/Y') : '',
                     $item['activity']->title,
                     $d['destination'] ?? '',
                     trim(($d['beneficiary_treatment'] ?? '') . ' ' . ($d['beneficiary_name'] ?? '')),
@@ -272,6 +276,7 @@ class AllowanceController extends Controller
                     number_format((float) ($d['total_b'] ?? 0), 2, ',', ''),
                     number_format((float) ($d['total_amount'] ?? 0), 2, ',', ''),
                     $item['receipts_count'],
+                    $item['accreditations_count'] ?? 0,
                     !empty($d['submitted_at']) ? Carbon::parse($d['submitted_at'])->format('d/m/Y') : '',
                     !empty($d['paid_at']) ? Carbon::parse($d['paid_at'])->format('d/m/Y') : '',
                 ], ';');
@@ -731,17 +736,18 @@ class AllowanceController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, [
-                'Fecha viaje', 'Asunto / Evento', 'Destino', 'Beneficiario', 'Entidad', 'Estado',
+                'Fecha viaje', 'Fecha fin', 'Asunto / Evento', 'Destino', 'Beneficiario', 'Entidad', 'Estado',
                 'Km', 'Vehículo propio (€)', 'Transporte público (€)', 'Otros desplaz. (€)', 'Total A (€)',
                 'Media dieta (€)', 'Dieta entera (€)', 'Pernoctar (€)', 'Total B (€)', 'TOTAL A+B (€)',
-                'Nº Tickets', 'Fecha presentación', 'Fecha cobro',
+                'Nº Tickets', 'Nº Acreditativos', 'Fecha presentación', 'Fecha cobro',
             ], ';');
 
             foreach ($activities as $act) {
                 $d = $act->asSubtype()->getAllowanceData();
                 $st = $act->status_value ?: 'pending';
                 fputcsv($out, [
-                    $d['travel_date'] ?? '',
+                    !empty($d['travel_date']) ? Carbon::parse($d['travel_date'])->format('d/m/Y') : '',
+                    !empty($d['travel_end_date']) ? Carbon::parse($d['travel_end_date'])->format('d/m/Y') : '',
                     $act->title,
                     $d['destination'] ?? '',
                     trim(($d['beneficiary_treatment'] ?? '') . ' ' . ($d['beneficiary_name'] ?? '')),
@@ -758,12 +764,90 @@ class AllowanceController extends Controller
                     number_format((float) ($d['total_b'] ?? 0), 2, ',', ''),
                     number_format((float) ($d['total_amount'] ?? 0), 2, ',', ''),
                     $act->attachments->where('category', 'receipt')->count(),
+                    $act->attachments->where('category', 'accreditation')->count(),
                     !empty($d['submitted_at']) ? Carbon::parse($d['submitted_at'])->format('d/m/Y') : '',
                     !empty($d['paid_at']) ? Carbon::parse($d['paid_at'])->format('d/m/Y') : '',
                 ], ';');
             }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Exporta las dietas seleccionadas a JSON (esquema v2 reimportable, incluyendo tickets y documentos acreditativos).
+     */
+    public function batchJson(Request $request, Team $team, ActivityFactory $activityFactory)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'ids'                    => 'required|array|min:1',
+            'ids.*'                  => 'integer',
+            'include_tickets'        => 'nullable|boolean',
+            'include_accreditations' => 'nullable|boolean',
+        ]);
+
+        $user = auth()->user();
+        $isManager = $team->isManager($user);
+
+        $activities = $team->activities()
+            ->where('type', 'allowance')
+            ->whereIn('id', $validated['ids'])
+            ->with(['creator', 'attachments', 'skills', 'tags'])
+            ->visibleTo($user, $isManager)
+            ->get()
+            ->filter(fn(Activity $a) => $user->can('view', $a))
+            ->sortBy(fn(Activity $a) => data_get($a->metadata, 'travel_date') ?: $a->created_at?->format('Y-m-d'))
+            ->values();
+
+        if ($activities->isEmpty()) {
+            return back()->with('error', 'No se seleccionaron dietas válidas para exportar.');
+        }
+
+        $includeTickets = $request->has('include_tickets') ? $request->boolean('include_tickets') : true;
+        $includeAccreditations = $request->has('include_accreditations') ? $request->boolean('include_accreditations') : true;
+        $includeAnyAtt = $includeTickets || $includeAccreditations;
+
+        $exportedItems = [];
+        foreach ($activities as $act) {
+            $item = $activityFactory->exportToJson($act, false, $user->id, $includeAnyAtt);
+            if (!empty($item['attachments'])) {
+                $item['attachments'] = array_values(array_filter($item['attachments'], function ($att) use ($includeTickets, $includeAccreditations) {
+                    $cat = $att['category'] ?? 'attachment';
+                    if ($cat === 'receipt') return $includeTickets;
+                    if ($cat === 'accreditation') return $includeAccreditations;
+                    return true;
+                }));
+                if (empty($item['attachments'])) {
+                    unset($item['attachments']);
+                }
+            }
+            $exportedItems[] = $item;
+        }
+
+        if (count($exportedItems) === 1) {
+            $payload = $exportedItems[0];
+            $filename = 'dieta-' . Str::slug($activities->first()->title) . '-' . date('Ymd-His') . '.json';
+        } else {
+            $payload = [
+                '$schema'     => 'https://sientia.com/schemas/activity-batch-v2.json',
+                'version'     => 'sientia_activity_batch_v2',
+                'exported_at' => now()->toIso8601String(),
+                'team_name'   => $team->name,
+                'count'       => count($exportedItems),
+                'activities'  => $exportedItems,
+            ];
+            $filename = 'dietas-lote-' . count($exportedItems) . '-' . date('Ymd-His') . '.json';
+        }
+
+        return response()->streamDownload(function () use ($payload) {
+            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        }, $filename, [
+            'Content-Type' => 'application/json; charset=UTF-8',
+        ]);
     }
 
     /**

@@ -51,45 +51,34 @@
                 @endif
             </div>
 
-            <div class="flex flex-wrap items-center gap-2"
-                 x-data="{
-                    incTickets: false,
-                    incAccreditations: false,
-                    baseUrl: @js(route('teams.allowances.pdf', [$team, $activity])),
-                    pdfUrl(inline) {
-                        const p = new URLSearchParams();
-                        if (inline) p.set('inline', '1');
-                        if (this.incTickets) p.set('include_tickets', '1');
-                        if (this.incAccreditations) p.set('include_accreditations', '1');
-                        const q = p.toString();
-                        return q ? (this.baseUrl + '?' + q) : this.baseUrl;
-                    }
-                 }">
-                @if($receipts->count() > 0 || $accreditations->count() > 0)
-                    <div class="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-gray-800/80 border border-teal-200/80 dark:border-teal-800/70 text-[11px] font-bold text-gray-700 dark:text-gray-200">
-                        <span class="text-[10px] uppercase tracking-wider text-gray-400">Anexar al PDF:</span>
-                        @if($receipts->count() > 0)
-                            <label class="inline-flex items-center gap-1 cursor-pointer select-none text-amber-800 dark:text-amber-300">
-                                <input type="checkbox" x-model="incTickets" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500">
-                                <span>🧾 Tickets ({{ $receipts->count() }})</span>
-                            </label>
-                        @endif
-                        @if($accreditations->count() > 0)
-                            <label class="inline-flex items-center gap-1 cursor-pointer select-none text-sky-800 dark:text-sky-300">
-                                <input type="checkbox" x-model="incAccreditations" class="rounded border-sky-300 text-sky-600 focus:ring-sky-500">
-                                <span>📜 Actas/Acreditativos ({{ $accreditations->count() }})</span>
-                            </label>
-                        @endif
-                    </div>
-                @endif
-                <a :href="pdfUrl(true)" target="_blank"
-                   class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-teal-500 transition-all shadow-sm">
-                    👁️ Vista previa PDF
-                </a>
-                <a :href="pdfUrl(false)"
-                   class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black bg-teal-600 hover:bg-teal-700 text-white transition-all shadow-sm">
-                    📄 Descargar Justificación PDF
-                </a>
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="GET" action="{{ route('teams.allowances.pdf', [$team, $activity]) }}" class="flex flex-wrap items-center gap-2">
+                    @if($receipts->count() > 0 || $accreditations->count() > 0)
+                        <div class="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-white/90 dark:bg-gray-800/90 border border-teal-200/80 dark:border-teal-800/70 text-[11px] font-bold text-gray-700 dark:text-gray-200">
+                            <span class="text-[10px] uppercase tracking-wider text-gray-400">Anexar al PDF:</span>
+                            @if($receipts->count() > 0)
+                                <label class="inline-flex items-center gap-1 cursor-pointer select-none text-amber-800 dark:text-amber-300">
+                                    <input type="checkbox" name="include_tickets" value="1" checked class="rounded border-amber-300 text-amber-600 focus:ring-amber-500">
+                                    <span>🧾 Tickets ({{ $receipts->count() }})</span>
+                                </label>
+                            @endif
+                            @if($accreditations->count() > 0)
+                                <label class="inline-flex items-center gap-1 cursor-pointer select-none text-sky-800 dark:text-sky-300">
+                                    <input type="checkbox" name="include_accreditations" value="1" checked class="rounded border-sky-300 text-sky-600 focus:ring-sky-500">
+                                    <span>📜 Actas/Acreditativos ({{ $accreditations->count() }})</span>
+                                </label>
+                            @endif
+                        </div>
+                    @endif
+                    <button type="submit" name="inline" value="1" formtarget="_blank"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-teal-500 transition-all shadow-sm">
+                        👁️ Vista previa PDF
+                    </button>
+                    <button type="submit"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black bg-teal-600 hover:bg-teal-700 text-white transition-all shadow-sm">
+                        📄 Descargar Justificación PDF
+                    </button>
+                </form>
                 <a href="{{ route('teams.allowances.reports', $team) }}"
                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all">
                     📊 Informes

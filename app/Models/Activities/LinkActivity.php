@@ -61,7 +61,8 @@ class LinkActivity extends Activity implements ExportableActivityInterface
     public static function getSpecsSchema(): array
     {
         return [
-            'url'            => 'string|url|nullable',
+            'url'            => 'string|nullable',
+            'links'          => 'array|nullable',
             'og_title'       => 'string|nullable',
             'og_description' => 'string|nullable',
             'og_image'       => 'string|nullable',

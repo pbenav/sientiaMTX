@@ -74,12 +74,15 @@ class MeetingActivity extends Activity implements ExportableActivityInterface
     public static function getSpecsSchema(): array
     {
         return [
-            'location'         => 'string|nullable',
-            'modality'         => 'string|nullable',
-            'duration_minutes' => 'integer',
-            'agenda'           => 'string|nullable',
-            'minutes'          => 'string|nullable',
-            'attendee_ids'     => 'array|nullable',
+            'location'           => 'string|nullable',
+            'modality'           => 'string|nullable',
+            'duration_minutes'   => 'integer|nullable',
+            'agenda'             => 'string|nullable',
+            'minutes'            => 'string|nullable',
+            'attendee_ids'       => 'array|nullable',
+            'guests'             => 'array|nullable',
+            'invitation_message' => 'string|nullable',
+            'meeting_url'        => 'string|nullable',
         ];
     }
 }

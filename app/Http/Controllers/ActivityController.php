@@ -12,6 +12,7 @@ use App\Models\ActivityNote;
 use App\Models\Team;
 use App\Services\ActivityService;
 use App\Traits\HandlesPersistentFilters;
+use App\Traits\ProvidesActivityCreationMenu;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -31,7 +32,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class ActivityController extends Controller
 {
-    use HandlesPersistentFilters;
+    use HandlesPersistentFilters, ProvidesActivityCreationMenu;
 
     /**
      * Servicio de actividades para delegar lógica de negocio.
@@ -163,7 +164,10 @@ class ActivityController extends Controller
 
         // Si no se especifica tipo, mostramos la pantalla de selección
         if (!$type || !array_key_exists($type, Activity::SUBTYPES)) {
-            return view('teams.activities.select_type', compact('team'));
+            $activityTypes = $this->buildActivityCreationTypes($team, auth()->user(), [
+                'expediente_id' => $request->get('expediente_id'),
+            ]);
+            return view('teams.activities.select_type', compact('team', 'activityTypes'));
         }
 
         if ($type === 'allowance' && !auth()->user()->hasAllowancesEnabledForTeam($team->id)) {

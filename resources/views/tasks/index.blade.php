@@ -756,10 +756,9 @@
                                         </div>
                                         <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('tasks.no_tasks') }}
                                         </p>
-                                        <a href="{{ route('teams.activities.create', $team) }}"
-                                            class="mt-2 text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline">
-                                            {{ __('tasks.create') }}
-                                        </a>
+                                        <div class="mt-2">
+                                            <x-teams.new-activity-button :team="$team" label-visibility="always" />
+                                        </div>
                                     </div>
                                 </td>
                             </tr>

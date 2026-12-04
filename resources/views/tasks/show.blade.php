@@ -68,14 +68,8 @@
 
         <!-- Task Actions Footer Row -->
         <div class="flex items-center gap-2 flex-wrap shrink-0 mt-4 border-t border-gray-100 dark:border-gray-800 pt-6">
-            @if($team->isCoordinator(auth()->user()) || auth()->user()->is_admin)
-                <a href="{{ route('teams.activities.create', $team) }}"
-                    class="shrink-0 flex items-center gap-1.5 text-xs bg-violet-600 hover:bg-violet-500 text-white px-4 py-2.5 rounded-xl transition-all shadow-lg shadow-violet-500/20 font-bold active:scale-95">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span class="hidden lg:inline">{{ __('tasks.create') }}</span>
-                </a>
+            @if($team->isCoordinator(auth()->user()) || auth()->user()->is_admin || auth()->user()->can('create', [\App\Models\Activity::class, $team]))
+                <x-teams.new-activity-button :team="$team" :label="__('tasks.create')" label-visibility="lg" />
             @endif
 
             @can('update', $task)

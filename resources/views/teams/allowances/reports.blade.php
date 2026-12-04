@@ -34,8 +34,8 @@
             amountsMap: @js($selectableMap),
             allIds: @js(array_keys($selectableMap)),
             includeSummary: true,
-            includeTickets: false,
-            includeAccreditations: false,
+            includeTickets: true,
+            includeAccreditations: true,
             toggleAll(checked) { this.selectedIds = checked ? [...this.allIds] : []; },
             toggleOne(id) {
                 const idx = this.selectedIds.indexOf(id);
@@ -448,6 +448,12 @@
                             @click="submitBatch('{{ route('teams.allowances.batch.csv', $team) }}', {}, false)"
                             class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors">
                         📊 CSV
+                    </button>
+                    <button type="button"
+                            @click="submitBatch('{{ route('teams.allowances.batch.json', $team) }}', { include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0 }, false)"
+                            class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition-colors"
+                            title="Exportar dietas seleccionadas en JSON (incluye adjuntos marcados, reimportable)">
+                        📦 JSON
                     </button>
                     <button type="button"
                             @click="submitBatch('{{ route('teams.allowances.batch.status', $team) }}', { status: 'submitted' }, false)"

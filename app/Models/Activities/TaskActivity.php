@@ -130,10 +130,10 @@ class TaskActivity extends Activity implements ExportableActivityInterface
     public static function getSpecsSchema(): array
     {
         return [
-            'cognitive_load'       => 'integer',
-            'is_occurrence'        => 'boolean',
-            'is_out_of_skill_tree' => 'boolean',
-            'autoprogram_settings' => 'array',
+            'cognitive_load'       => 'integer|nullable',
+            'is_occurrence'        => 'boolean|nullable',
+            'is_out_of_skill_tree' => 'boolean|nullable',
+            'autoprogram_settings' => 'array|nullable',
             'service_id'           => 'integer|nullable',
             'skill_id'             => 'integer|nullable',
             'impact_human_metric'  => 'numeric|nullable',

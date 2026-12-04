@@ -62,11 +62,14 @@ class AgreementActivity extends Activity implements ExportableActivityInterface
     public static function getSpecsSchema(): array
     {
         return [
-            'rationale'      => 'string|nullable',
-            'alternatives'   => 'array|nullable',
-            'impact'         => 'string|nullable',
-            'decided_at'     => 'string|nullable',
-            'decided_by_ids' => 'array|nullable',
+            'rationale'                   => 'string|nullable',
+            'alternatives'                => 'array|nullable',
+            'impact'                      => 'string|nullable',
+            'decided_at'                  => 'string|nullable',
+            'decided_by_ids'              => 'array|nullable',
+            'signer_user_ids'             => 'array|nullable',
+            'signer_selection_configured' => 'boolean|nullable',
+            'signature_source'            => 'string|nullable',
         ];
     }
 }

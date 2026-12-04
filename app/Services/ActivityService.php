@@ -61,19 +61,41 @@ class ActivityService
                 }
             }
 
+            $initialStatus = $this->buildInitialStatus($type, $data);
+            $builtMetadata = $this->buildMetadata($type, $data);
+            $scheduledDate = $data['scheduled_date'] ?? null;
+            $dueDate = $data['due_date'] ?? null;
+            $progressPct = $data['progress_percentage'] ?? 0;
+
+            if ($type === 'allowance') {
+                $resolvedDates = \App\Models\Activities\AllowanceActivity::resolveScheduleDates($builtMetadata);
+                if ($resolvedDates['scheduled_date']) {
+                    $scheduledDate = $resolvedDates['scheduled_date'];
+                }
+                if ($resolvedDates['due_date']) {
+                    $dueDate = $resolvedDates['due_date'];
+                }
+                $stVal = $initialStatus['value'] ?? 'pending';
+                $progressPct = match ($stVal) {
+                    'paid', 'cancelled' => 100,
+                    'submitted'         => 50,
+                    default             => 0,
+                };
+            }
+
             $activity = new Activity([
                 'type'                => $type,
                 'title'               => $data['title'],
                 'description'         => $data['description'] ?? null,
-                'status'              => $this->buildInitialStatus($type, $data),
-                'metadata'            => $this->buildMetadata($type, $data),
+                'status'              => $initialStatus,
+                'metadata'            => $builtMetadata,
                 'visibility'          => $visibility,
-                'due_date'            => $data['due_date'] ?? null,
-                'scheduled_date'      => $data['scheduled_date'] ?? null,
-                'original_due_date'   => $data['due_date'] ?? null,
+                'due_date'            => $dueDate,
+                'scheduled_date'      => $scheduledDate,
+                'original_due_date'   => $dueDate,
                 'priority'            => $data['priority'] ?? 'medium',
                 'auto_priority'       => $data['auto_priority'] ?? false,
-                'progress_percentage' => $data['progress_percentage'] ?? 0,
+                'progress_percentage' => $progressPct,
                 'parent_id'           => $data['parent_id'] ?? null,
                 'expediente_id'       => $data['expediente_id'] ?? null,
                 'folder_id'           => $data['folder_id'] ?? null,
@@ -266,6 +288,23 @@ class ActivityService
                         if ($prevSource !== $mergedMeta['signature_source'] || $prevIds !== $newIds) {
                             $shouldResetAgreementDrafts = true;
                         }
+                    }
+                }
+
+                if ($activity->type === 'allowance') {
+                    $resolvedDates = \App\Models\Activities\AllowanceActivity::resolveScheduleDates($mergedMeta);
+                    if ($resolvedDates['scheduled_date']) {
+                        $updateData['scheduled_date'] = $resolvedDates['scheduled_date'];
+                    }
+                    if ($resolvedDates['due_date']) {
+                        $updateData['due_date'] = $resolvedDates['due_date'];
+                    }
+                    if (isset($updateData['status']['value'])) {
+                        $updateData['progress_percentage'] = match ($updateData['status']['value']) {
+                            'paid', 'cancelled' => 100,
+                            'submitted'         => 50,
+                            default             => 0,
+                        };
                     }
                 }
 
