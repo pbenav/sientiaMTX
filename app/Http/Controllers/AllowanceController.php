@@ -722,7 +722,7 @@ class AllowanceController extends Controller
 
             foreach ($activities as $act) {
                 $d = $act->asSubtype()->getAllowanceData();
-                $st = $act->status_value ?: 'pending';
+                $st = AllowanceActivity::normalizeStatus($act->status_value);
                 fputcsv($out, [
                     !empty($d['travel_date']) ? Carbon::parse($d['travel_date'])->format('d/m/Y') : '',
                     !empty($d['travel_end_date']) ? Carbon::parse($d['travel_end_date'])->format('d/m/Y') : '',
@@ -1151,10 +1151,6 @@ class AllowanceController extends Controller
             });
         }
 
-        if (!empty($filters['status'])) {
-            $query->whereJsonContains('status->value', $filters['status']);
-        }
-
         if (!empty($filters['search'])) {
             $s = $filters['search'];
             $query->where(function ($q) use ($s) {
@@ -1185,14 +1181,15 @@ class AllowanceController extends Controller
             return [
                 'activity'             => $activity,
                 'data'                 => $data,
-                'status'               => $activity->status_value ?: 'pending',
+                'status'               => AllowanceActivity::normalizeStatus($activity->status_value),
                 'travel_date_obj'      => $travelDate,
                 'receipts_count'       => $receipts->count(),
                 'receipts_sum'         => round((float) $receipts->sum('amount'), 2),
                 'accreditations_count' => $accreditations->count(),
                 'attachments_count'    => $generalAttachments->count(),
             ];
-        })->filter(function (array $item) use ($fromDate, $toDate) {
+        })->filter(function (array $item) use ($fromDate, $toDate, $filters) {
+            if (!empty($filters['status']) && $item['status'] !== $filters['status']) return false;
             $d = $item['travel_date_obj'];
             if ($fromDate && $d->lt($fromDate)) return false;
             if ($toDate && $d->gt($toDate)) return false;

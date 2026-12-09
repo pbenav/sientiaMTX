@@ -30,6 +30,11 @@ class AllowanceActivity extends Activity implements ExportableActivityInterface
         'cancelled' => 'Anulada',
     ];
 
+    public static function normalizeStatus(?string $status): string
+    {
+        return in_array($status, self::STATUSES, true) ? $status : 'pending';
+    }
+
     public const RECEIPT_TYPES = [
         'fuel'        => 'Combustible / Kilometraje',
         'toll'        => 'Peaje',
