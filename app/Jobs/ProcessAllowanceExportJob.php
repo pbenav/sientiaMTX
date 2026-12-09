@@ -124,6 +124,7 @@ class ProcessAllowanceExportJob implements ShouldQueue
             : ($activities->count() > 1);
         $includeTickets = (bool) ($payload['include_tickets'] ?? false);
         $includeAccreditations = (bool) ($payload['include_accreditations'] ?? false);
+        $includeAttachments = (bool) ($payload['include_attachments'] ?? false);
 
         $entries = [];
         $logoCache = [];
@@ -159,8 +160,14 @@ class ProcessAllowanceExportJob implements ShouldQueue
             'generatedBy'        => $user,
         ])->setPaper('a4', 'portrait')->output();
 
-        if ($includeTickets || $includeAccreditations) {
-            $annexItems = $this->collectComposerAttachments($activities, $includeTickets, $includeAccreditations);
+        if ($includeTickets || $includeAccreditations || $includeAttachments) {
+            $annexItems = AllowancePdfComposer::collectFromActivities(
+                $activities,
+                $includeTickets,
+                $includeAccreditations,
+                $includeAttachments,
+                $user
+            );
             if (!empty($annexItems)) {
                 $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
             }
@@ -358,49 +365,5 @@ class ProcessAllowanceExportJob implements ShouldQueue
             }
         }
         return $item;
-    }
-
-    protected function collectComposerAttachments($activities, bool $includeTickets, bool $includeAccreditations): array
-    {
-        $items = [];
-        $receiptTypes = AllowanceActivity::RECEIPT_TYPES;
-        $accreditationTypes = AllowanceActivity::ACCREDITATION_TYPES;
-
-        foreach ($activities as $act) {
-            if ($includeTickets) {
-                foreach ($act->attachments->where('category', 'receipt') as $att) {
-                    $items[] = [
-                        'section'         => 'receipt',
-                        'allowance_title' => $act->title,
-                        'label'           => $att->label ?: $att->file_name,
-                        'type_label'      => $receiptTypes[$att->receipt_type] ?? 'Ticket / Justificante',
-                        'amount'          => $att->amount !== null ? (float) $att->amount : null,
-                        'is_image'        => $att->isImage(),
-                        'is_pdf'          => $att->isPdf(),
-                        'disk'            => $att->disk,
-                        'file_path'       => $att->file_path,
-                        'mime_type'       => $att->mime_type,
-                    ];
-                }
-            }
-            if ($includeAccreditations) {
-                foreach ($act->attachments->where('category', 'accreditation') as $att) {
-                    $items[] = [
-                        'section'         => 'accreditation',
-                        'allowance_title' => $act->title,
-                        'label'           => $att->label ?: $att->file_name,
-                        'type_label'      => $accreditationTypes[$att->receipt_type] ?? 'Documento acreditativo',
-                        'amount'          => null,
-                        'is_image'        => $att->isImage(),
-                        'is_pdf'          => $att->isPdf(),
-                        'disk'            => $att->disk,
-                        'file_path'       => $att->file_path,
-                        'mime_type'       => $att->mime_type,
-                    ];
-                }
-            }
-        }
-
-        return $items;
     }
 }

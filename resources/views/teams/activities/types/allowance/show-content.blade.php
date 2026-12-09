@@ -9,6 +9,7 @@
 
     $receipts = $activity->attachments()->where('category', 'receipt')->orderByDesc('created_at')->get();
     $accreditations = $activity->attachments()->where('category', 'accreditation')->orderByDesc('created_at')->get();
+    $generalAttachments = $activity->attachments()->generalAttachments()->orderByDesc('created_at')->get();
     $receiptsSum = round((float) $receipts->sum('amount'), 2);
     $fmt = fn($v) => number_format((float) $v, 2, ',', '.') . ' €';
     $travelDateStr = !empty($d['travel_date']) ? \Carbon\Carbon::parse($d['travel_date'])->translatedFormat('l, j \d\e F \d\e Y') : '—';
@@ -53,7 +54,7 @@
 
             <div class="flex flex-wrap items-center gap-2">
                 <form method="GET" action="{{ route('teams.allowances.pdf', [$team, $activity]) }}" class="flex flex-wrap items-center gap-2">
-                    @if($receipts->count() > 0 || $accreditations->count() > 0)
+                    @if($receipts->count() > 0 || $accreditations->count() > 0 || $generalAttachments->count() > 0)
                         <div class="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-white/90 dark:bg-gray-800/90 border border-teal-200/80 dark:border-teal-800/70 text-[11px] font-bold text-gray-700 dark:text-gray-200">
                             <span class="text-[10px] uppercase tracking-wider text-gray-400">Anexar al PDF:</span>
                             @if($receipts->count() > 0)
@@ -66,6 +67,12 @@
                                 <label class="inline-flex items-center gap-1 cursor-pointer select-none text-sky-800 dark:text-sky-300">
                                     <input type="checkbox" name="include_accreditations" value="1" checked class="rounded border-sky-300 text-sky-600 focus:ring-sky-500">
                                     <span>📜 Actas/Acreditativos ({{ $accreditations->count() }})</span>
+                                </label>
+                            @endif
+                            @if($generalAttachments->count() > 0)
+                                <label class="inline-flex items-center gap-1 cursor-pointer select-none text-indigo-800 dark:text-indigo-300">
+                                    <input type="checkbox" name="include_attachments" value="1" checked class="rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500">
+                                    <span>📎 Adjuntos ({{ $generalAttachments->count() }})</span>
                                 </label>
                             @endif
                         </div>

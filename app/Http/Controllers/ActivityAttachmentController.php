@@ -46,6 +46,7 @@ class ActivityAttachmentController extends Controller
             isset($validated['amount']) && $validated['amount'] !== '' ? (float) $validated['amount'] : null,
             $validated['label'] ?? null
         );
+        $activity->touch();
 
         if ($activity->type === 'allowance' && class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
             \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
@@ -70,6 +71,7 @@ class ActivityAttachmentController extends Controller
         }
 
         $this->activityService->deleteAttachment($attachment);
+        $activity->touch();
 
         if ($activity->type === 'allowance' && class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
             \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
@@ -232,6 +234,7 @@ class ActivityAttachmentController extends Controller
             'file_size' => $newSize,
             'mime_type' => $newFile->getMimeType(),
         ]);
+        $activity->touch();
 
         \App\Models\AttachmentLog::create([
             'attachment_id' => $attachment->id,

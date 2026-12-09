@@ -191,23 +191,50 @@ class ActivityAttachment extends Model
     }
 
     /**
-     * Verifica si el adjunto es una imagen.
+     * Verifica si el adjunto es una imagen (por MIME o por extensión).
      *
-     * @return bool True si el MIME type comienza con "image/"
+     * @return bool True si es una imagen compatible
      */
     public function isImage(): bool
     {
-        return str_starts_with($this->mime_type ?? '', 'image/');
+        $mime = strtolower((string) ($this->mime_type ?? ''));
+        if (str_starts_with($mime, 'image/')) {
+            return true;
+        }
+        $ext = strtolower(pathinfo((string) ($this->file_name ?: $this->file_path), PATHINFO_EXTENSION));
+        return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true);
     }
 
     /**
-     * Verifica si el adjunto es un PDF.
+     * Verifica si el adjunto es un PDF (por MIME o por extensión).
      *
-     * @return bool True si el MIME type es "application/pdf"
+     * @return bool True si es un documento PDF
      */
     public function isPdf(): bool
     {
-        return $this->mime_type === 'application/pdf';
+        $mime = strtolower((string) ($this->mime_type ?? ''));
+        if (in_array($mime, ['application/pdf', 'application/x-pdf', 'application/acrobat', 'applications/vnd.pdf', 'text/pdf'], true)) {
+            return true;
+        }
+        $ext = strtolower(pathinfo((string) ($this->file_name ?: $this->file_path), PATHINFO_EXTENSION));
+        return $ext === 'pdf';
+    }
+
+    /**
+     * Verifica si el adjunto es un documento Office/OpenDocument convertible a PDF.
+     */
+    public function isOfficeDocument(): bool
+    {
+        $ext = strtolower(pathinfo((string) ($this->file_name ?: $this->file_path), PATHINFO_EXTENSION));
+        if (in_array($ext, ['doc', 'docx', 'odt', 'rtf', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp', 'csv', 'txt'], true)) {
+            return true;
+        }
+        $mime = strtolower((string) ($this->mime_type ?? ''));
+        return str_contains($mime, 'officedocument')
+            || str_contains($mime, 'opendocument')
+            || str_contains($mime, 'msword')
+            || str_contains($mime, 'ms-excel')
+            || str_contains($mime, 'ms-powerpoint');
     }
 
     /**
