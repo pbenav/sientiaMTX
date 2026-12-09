@@ -53,7 +53,7 @@ class AgreementSignatureController extends Controller
             $attachment = $pdfService->generateAndAttach($activity, $team);
         }
 
-        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment);
+        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment, $user->email);
 
         return view('agreements.signature.show', [
             'team'        => $team,
@@ -119,7 +119,7 @@ class AgreementSignatureController extends Controller
             $attachment = $pdfService->generateAndAttach($activity, $team);
         }
 
-        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment);
+        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment, $user->email);
 
         // Retornar la vista de firma
         return view('agreements.signature.show', [
@@ -582,11 +582,31 @@ class AgreementSignatureController extends Controller
     /**
      * Calcula coordenadas óptimas para la firma visible AutoFirma cuando se firman PDF(s) adjunto(s).
      */
-    protected function resolveSignatureCoordinates(Activity $activity, $attachment): ?array
+    protected function resolveSignatureCoordinates(Activity $activity, $attachment, ?string $signerEmail = null): ?array
     {
         $meta = $activity->metadata ?? [];
         if (($meta['signature_source'] ?? 'generated') !== 'attachments' || !$attachment) {
             return null;
+        }
+
+        // Si el Acuerdo proviene de Dietas, posicionar en la casilla izquierda (autorizante) o derecha (beneficiario)
+        if (!empty($meta['source_allowance_ids'])) {
+            $role = null;
+            foreach ($meta['member_signatures'] ?? [] as $sig) {
+                $matchesUser = auth()->check() && (int) ($sig['user_id'] ?? 0) === (int) auth()->id();
+                $matchesEmail = $signerEmail && mb_strtolower((string) ($sig['email'] ?? '')) === mb_strtolower($signerEmail);
+                if ($matchesUser || $matchesEmail) {
+                    $role = $sig['allowance_role'] ?? null;
+                    break;
+                }
+            }
+
+            if ($role === 'authorizer') {
+                return ['page' => 1, 'llx' => 36, 'lly' => 36, 'urx' => 270, 'ury' => 96];
+            }
+            if ($role === 'beneficiary') {
+                return ['page' => 1, 'llx' => 325, 'lly' => 36, 'urx' => 559, 'ury' => 96];
+            }
         }
 
         $existingSignaturesCount = 0;

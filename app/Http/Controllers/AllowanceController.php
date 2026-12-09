@@ -285,6 +285,7 @@ class AllowanceController extends Controller
             }
         }
 
+        $authorizerId = null;
         // Intentar incluir al autorizante si coincide con algún miembro del equipo
         $authorizerName = trim((string) (UserAllowanceSetting::forUser($user)->authorizer_name ?? ''));
         if ($authorizerName !== '') {
@@ -295,18 +296,20 @@ class AllowanceController extends Controller
             });
             if ($matchedMember) {
                 $signersMap[$matchedMember->id] = $matchedMember;
+                $authorizerId = $matchedMember->id;
             }
         }
 
         $memberSignatures = [];
         foreach ($signersMap as $signer) {
             $memberSignatures[] = [
-                'user_id'   => $signer->id,
-                'name'      => $signer->name,
-                'email'     => $signer->email,
-                'token'     => (string) Str::uuid(),
-                'sent_at'   => now()->toIso8601String(),
-                'signed_at' => null,
+                'user_id'        => $signer->id,
+                'name'           => $signer->name,
+                'email'          => $signer->email,
+                'allowance_role' => ($authorizerId !== null && (int) $signer->id === (int) $authorizerId) ? 'authorizer' : 'beneficiary',
+                'token'          => (string) Str::uuid(),
+                'sent_at'        => now()->toIso8601String(),
+                'signed_at'      => null,
             ];
         }
 
