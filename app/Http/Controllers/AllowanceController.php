@@ -54,39 +54,14 @@ class AllowanceController extends Controller
         }
 
         return $exportGuard->runWithSyncSlot(function () use ($request, $team, $activity, $pdfComposer) {
-            /** @var AllowanceActivity $allowance */
-            $allowance = $activity->asSubtype();
-            $data = $allowance->getAllowanceData();
-            $owner = $activity->creator ?? auth()->user();
-            $userSettings = UserAllowanceSetting::forUser($owner);
-
-            $pdfBytes = Pdf::loadView('pdf.allowance-justification', [
-                'activity'     => $allowance,
-                'team'         => $team,
-                'data'         => $data,
-                'logoDataUri'  => $userSettings->logo_data_uri,
-                'owner'        => $owner,
-            ])->setPaper('a4', 'portrait')->output();
-
-            $includeTickets = $request->boolean('include_tickets', false);
-            $includeAccreditations = $request->boolean('include_accreditations', false);
-            $includeAttachments = $request->boolean('include_attachments', false);
-
-            if ($includeTickets || $includeAccreditations || $includeAttachments) {
-                $activity->loadMissing('attachments');
-                $annexItems = AllowancePdfComposer::collectFromActivities(
-                    collect([$activity]),
-                    $includeTickets,
-                    $includeAccreditations,
-                    $includeAttachments,
-                    auth()->user()
-                );
-                if (!empty($annexItems)) {
-                    $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
-                }
-            }
-
-            $filename = 'justificacion-dieta-' . Str::slug($activity->title) . '-' . ($data['travel_date'] ?: date('Y-m-d')) . '.pdf';
+            [$pdfBytes, $filename] = $this->renderSingleAllowancePdfBytes(
+                $team,
+                $activity,
+                $pdfComposer,
+                $request->boolean('include_tickets', false),
+                $request->boolean('include_accreditations', false),
+                $request->boolean('include_attachments', false)
+            );
             $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
 
             return response($pdfBytes, 200, [
@@ -94,6 +69,297 @@ class AllowanceController extends Controller
                 'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
             ]);
         });
+    }
+
+    /**
+     * Genera un Acuerdo enlazado con el PDF de una dieta para firmarlo en Sede Electrónica (AutoFirma).
+     */
+    public function sendToSignature(Request $request, Team $team, Activity $activity, AllowancePdfComposer $pdfComposer, ExportGuardService $exportGuard)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if ($activity->team_id !== $team->id || $activity->type !== 'allowance') {
+            abort(404);
+        }
+        if (auth()->user()->cannot('view', $activity)) {
+            abort(403);
+        }
+
+        $agreement = $this->createSignatureAgreementForAllowances(
+            $team,
+            collect([$activity]),
+            [
+                'include_summary'        => false,
+                'include_tickets'        => $request->boolean('include_tickets', true),
+                'include_accreditations' => $request->boolean('include_accreditations', true),
+                'include_attachments'    => $request->boolean('include_attachments', true),
+                'force_batch'            => false,
+            ],
+            $pdfComposer,
+            $exportGuard
+        );
+
+        return redirect()->route('teams.activities.show', [$team, $agreement])
+            ->with('success', 'Acuerdo de firma generado con el PDF de la dieta adjunto. Ya puedes firmarlo con AutoFirma o añadir más firmantes.');
+    }
+
+    /**
+     * Genera un Acuerdo enlazado con el dossier PDF de varias dietas seleccionadas para firmarlo en Sede Electrónica.
+     */
+    public function batchSendToSignature(Request $request, Team $team, AllowancePdfComposer $pdfComposer, ExportGuardService $exportGuard)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'ids'                    => 'required|array|min:1',
+            'ids.*'                  => 'integer',
+            'include_summary'        => 'nullable|boolean',
+            'include_tickets'        => 'nullable|boolean',
+            'include_accreditations' => 'nullable|boolean',
+            'include_attachments'    => 'nullable|boolean',
+        ]);
+
+        $user = auth()->user();
+        $activities = $team->activities()
+            ->where('type', 'allowance')
+            ->whereIn('id', $validated['ids'])
+            ->with(['creator', 'attachments'])
+            ->get()
+            ->filter(fn(Activity $a) => $user->can('view', $a))
+            ->sortBy(fn(Activity $a) => data_get($a->metadata, 'travel_date') ?: $a->created_at?->format('Y-m-d'))
+            ->values();
+
+        if ($activities->isEmpty()) {
+            return back()->with('error', 'No tienes acceso a ninguna de las dietas seleccionadas.');
+        }
+
+        $agreement = $this->createSignatureAgreementForAllowances(
+            $team,
+            $activities,
+            [
+                'include_summary'        => $request->boolean('include_summary', $activities->count() > 1),
+                'include_tickets'        => $request->boolean('include_tickets', true),
+                'include_accreditations' => $request->boolean('include_accreditations', true),
+                'include_attachments'    => $request->boolean('include_attachments', true),
+                'force_batch'            => $activities->count() > 1,
+            ],
+            $pdfComposer,
+            $exportGuard
+        );
+
+        return redirect()->route('teams.activities.show', [$team, $agreement])
+            ->with('success', 'Acuerdo de firma generado con el dossier PDF (' . $activities->count() . ' dieta(s)). Ya puedes firmarlo con AutoFirma o añadir más firmantes.');
+    }
+
+    /**
+     * @return array{0: string, 1: string} [pdfBytes, fileName]
+     */
+    protected function renderSingleAllowancePdfBytes(
+        Team $team,
+        Activity $activity,
+        AllowancePdfComposer $pdfComposer,
+        bool $includeTickets,
+        bool $includeAccreditations,
+        bool $includeAttachments
+    ): array {
+        /** @var AllowanceActivity $allowance */
+        $allowance = $activity->asSubtype();
+        $data = $allowance->getAllowanceData();
+        $owner = $activity->creator ?? auth()->user();
+        $userSettings = UserAllowanceSetting::forUser($owner);
+
+        $pdfBytes = Pdf::loadView('pdf.allowance-justification', [
+            'activity'    => $allowance,
+            'team'        => $team,
+            'data'        => $data,
+            'logoDataUri' => $userSettings->logo_data_uri,
+            'owner'       => $owner,
+        ])->setPaper('a4', 'portrait')->output();
+
+        if ($includeTickets || $includeAccreditations || $includeAttachments) {
+            $activity->loadMissing('attachments');
+            $annexItems = AllowancePdfComposer::collectFromActivities(
+                collect([$activity]),
+                $includeTickets,
+                $includeAccreditations,
+                $includeAttachments,
+                auth()->user()
+            );
+            if (!empty($annexItems)) {
+                $pdfBytes = $pdfComposer->appendAttachments($pdfBytes, $annexItems);
+            }
+        }
+
+        $filename = 'justificacion-dieta-' . Str::slug($activity->title) . '-' . ($data['travel_date'] ?: date('Y-m-d')) . '.pdf';
+        return [$pdfBytes, $filename];
+    }
+
+    protected function createSignatureAgreementForAllowances(
+        Team $team,
+        \Illuminate\Support\Collection $activities,
+        array $options,
+        AllowancePdfComposer $pdfComposer,
+        ExportGuardService $exportGuard
+    ): Activity {
+        $user = auth()->user();
+
+        [$pdfBytes, $fileName] = $exportGuard->runWithSyncSlot(function () use ($team, $activities, $options, $pdfComposer, $user) {
+            if ($activities->count() === 1 && empty($options['force_batch'])) {
+                return $this->renderSingleAllowancePdfBytes(
+                    $team,
+                    $activities->first(),
+                    $pdfComposer,
+                    (bool) ($options['include_tickets'] ?? true),
+                    (bool) ($options['include_accreditations'] ?? true),
+                    (bool) ($options['include_attachments'] ?? true)
+                );
+            }
+
+            $entries = [];
+            $logoCache = [];
+            foreach ($activities as $act) {
+                /** @var AllowanceActivity $sub */
+                $sub = $act->asSubtype();
+                $data = $sub->getAllowanceData();
+                $owner = $act->creator ?? $user;
+                $ownerKey = $owner ? $owner->id : 0;
+                if (!array_key_exists($ownerKey, $logoCache)) {
+                    $logoCache[$ownerKey] = UserAllowanceSetting::forUser($owner)->logo_data_uri;
+                }
+                $entries[] = [
+                    'uuid'        => $act->uuid,
+                    'title'       => $act->title,
+                    'data'        => $data,
+                    'logoDataUri' => $logoCache[$ownerKey],
+                    'ownerName'   => $owner?->name ?? '',
+                ];
+            }
+
+            $userSettings = UserAllowanceSetting::forUser($user);
+            $bytes = Pdf::loadView('pdf.allowance-batch', [
+                'entries'            => $entries,
+                'includeSummary'     => (bool) ($options['include_summary'] ?? true),
+                'receiptAnnexes'     => [],
+                'userSettings'       => $userSettings,
+                'summaryLogoDataUri' => $userSettings->logo_data_uri,
+                'teamName'           => $team->name,
+                'generatedBy'        => $user,
+            ])->setPaper('a4', 'portrait')->output();
+
+            $includeTickets = (bool) ($options['include_tickets'] ?? true);
+            $includeAccreditations = (bool) ($options['include_accreditations'] ?? true);
+            $includeAttachments = (bool) ($options['include_attachments'] ?? true);
+
+            if ($includeTickets || $includeAccreditations || $includeAttachments) {
+                $annexItems = AllowancePdfComposer::collectFromActivities(
+                    $activities,
+                    $includeTickets,
+                    $includeAccreditations,
+                    $includeAttachments,
+                    $user
+                );
+                if (!empty($annexItems)) {
+                    $bytes = $pdfComposer->appendAttachments($bytes, $annexItems);
+                }
+            }
+
+            $name = 'dossier-dietas-' . $activities->count() . '-registros-' . date('Ymd-His') . '.pdf';
+            return [$bytes, $name];
+        });
+
+        $totalSum = 0.0;
+        $lines = [];
+        $signersMap = [$user->id => $user];
+
+        foreach ($activities as $act) {
+            /** @var AllowanceActivity $sub */
+            $sub = $act->asSubtype();
+            $d = $sub->getAllowanceData();
+            $amt = (float) ($d['total_amount'] ?? 0);
+            $totalSum += $amt;
+            $lines[] = '- ' . $act->title . ' (' . ($d['travel_date'] ?? '-') . '): ' . number_format($amt, 2, ',', '.') . ' €';
+            if ($act->creator) {
+                $signersMap[$act->creator->id] = $act->creator;
+            }
+        }
+
+        // Intentar incluir al autorizante si coincide con algún miembro del equipo
+        $authorizerName = trim((string) (UserAllowanceSetting::forUser($user)->authorizer_name ?? ''));
+        if ($authorizerName !== '') {
+            $needle = mb_strtolower($authorizerName);
+            $matchedMember = $team->members->first(function (User $m) use ($needle) {
+                $full = mb_strtolower(trim($m->name . ' ' . ($m->family_name1 ?? '') . ' ' . ($m->family_name2 ?? '')));
+                return $full === $needle || mb_strtolower((string) $m->name) === $needle;
+            });
+            if ($matchedMember) {
+                $signersMap[$matchedMember->id] = $matchedMember;
+            }
+        }
+
+        $memberSignatures = [];
+        foreach ($signersMap as $signer) {
+            $memberSignatures[] = [
+                'user_id'   => $signer->id,
+                'name'      => $signer->name,
+                'email'     => $signer->email,
+                'token'     => (string) Str::uuid(),
+                'sent_at'   => now()->toIso8601String(),
+                'signed_at' => null,
+            ];
+        }
+
+        $title = $activities->count() === 1
+            ? 'Firma Dieta: ' . $activities->first()->title
+            : 'Firma Dossier Dietas (' . $activities->count() . ' registros · ' . number_format($totalSum, 2, ',', '.') . ' €)';
+
+        $termsText = "Documento de liquidación de dietas y desplazamientos generado para firma electrónica:\n\n"
+            . implode("\n", $lines)
+            . "\n\n**Total a indemnizar:** " . number_format($totalSum, 2, ',', '.') . ' €';
+
+        $agreement = Activity::create([
+            'team_id'       => $team->id,
+            'created_by_id' => $user->id,
+            'type'          => 'agreement',
+            'title'         => Str::limit($title, 250),
+            'description'   => $termsText,
+            'status'        => ['value' => 'pending'],
+            'metadata'      => [
+                'signature_source'     => 'attachments',
+                'agreement_date'       => now()->format('Y-m-d'),
+                'terms'                => $termsText,
+                'member_signatures'    => $memberSignatures,
+                'guests'               => [],
+                'source_allowance_ids' => $activities->pluck('id')->map(fn($v) => (int) $v)->values()->all(),
+            ],
+        ]);
+
+        $storagePath = 'activities/' . $agreement->id . '/' . Str::random(40) . '.pdf';
+        Storage::disk('local')->put($storagePath, $pdfBytes);
+
+        $attachment = ActivityAttachment::create([
+            'activity_id' => $agreement->id,
+            'uploaded_by' => $user->id,
+            'category'    => 'attachment',
+            'file_name'   => $fileName,
+            'file_path'   => $storagePath,
+            'mime_type'   => 'application/pdf',
+            'file_size'   => strlen($pdfBytes),
+            'disk'        => 'local',
+        ]);
+
+        $meta = $agreement->metadata ?? [];
+        $meta['source_attachment_ids'] = [$attachment->id];
+        $agreement->updateQuietly(['metadata' => $meta]);
+
+        $syncData = [];
+        foreach (array_keys($signersMap) as $uid) {
+            $syncData[$uid] = ['assigned_at' => now()];
+        }
+        $agreement->assignedTo()->sync($syncData);
+
+        return $agreement;
     }
 
     /**

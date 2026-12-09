@@ -649,6 +649,13 @@
                                     <div class="inline-flex items-center gap-1.5">
                                         <a href="{{ route('teams.activities.show', [$team, $act]) }}" class="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-teal-100 text-xs" title="Ver dieta">👁️</a>
                                         <a href="{{ route('teams.allowances.pdf', [$team, $act, 'include_tickets' => 1, 'include_accreditations' => 1, 'include_attachments' => 1]) }}" class="p-1.5 rounded-lg bg-teal-50 dark:bg-teal-900/30 hover:bg-teal-100 text-xs" title="Descargar PDF oficial con tickets, actas y adjuntos">📄</a>
+                                        <form action="{{ route('teams.allowances.sign', [$team, $act]) }}" method="POST" class="inline">
+                                            @csrf
+                                            <input type="hidden" name="include_tickets" value="1">
+                                            <input type="hidden" name="include_accreditations" value="1">
+                                            <input type="hidden" name="include_attachments" value="1">
+                                            <button type="submit" class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 text-xs" title="Enviar a firma electrónica (Sede / AutoFirma)">✍️</button>
+                                        </form>
                                     </div>
                                 </td>
                             </tr>
@@ -712,6 +719,12 @@
                             @click="requestBatchExport('{{ route('teams.allowances.batch.pdf', $team) }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, include_attachments: includeAttachments ? 1 : 0, inline: 0 })"
                             class="px-3.5 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black shadow-sm transition-colors disabled:opacity-50">
                         🖨️ Imprimir / PDF Lote
+                    </button>
+                    <button type="button"
+                            @click="submitBatch('{{ route('teams.allowances.batch.sign', $team) }}', { include_summary: includeSummary ? 1 : 0, include_tickets: includeTickets ? 1 : 0, include_accreditations: includeAccreditations ? 1 : 0, include_attachments: includeAttachments ? 1 : 0 }, false)"
+                            class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-sm transition-colors"
+                            title="Generar Acuerdo de firma electrónica con el dossier PDF seleccionado para firmarlo con AutoFirma">
+                        ✍️ Firmar en Sede
                     </button>
                     <button type="button"
                             @click="submitBatch('{{ route('teams.allowances.batch.csv', $team) }}', {}, false)"

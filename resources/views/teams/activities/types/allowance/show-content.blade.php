@@ -86,6 +86,17 @@
                         📄 Descargar Justificación PDF
                     </button>
                 </form>
+                <form method="POST" action="{{ route('teams.allowances.sign', [$team, $activity]) }}" class="inline">
+                    @csrf
+                    <input type="hidden" name="include_tickets" value="1">
+                    <input type="hidden" name="include_accreditations" value="1">
+                    <input type="hidden" name="include_attachments" value="1">
+                    <button type="submit"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-sm"
+                            title="Generar Acuerdo de firma electrónica con AutoFirma para esta dieta">
+                        ✍️ Firmar en Sede
+                    </button>
+                </form>
                 <a href="{{ route('teams.allowances.reports', $team) }}"
                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all">
                     📊 Informes
