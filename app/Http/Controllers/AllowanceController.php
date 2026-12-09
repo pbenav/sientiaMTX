@@ -961,6 +961,72 @@ class AllowanceController extends Controller
     }
 
     /**
+     * Recalcula en bloque las tarifas, importes y datos de entidad/autorizante de las dietas seleccionadas
+     * usando la configuración vigente de "Mi Entidad, Escudo y Tarifas".
+     */
+    public function batchRecalculate(Request $request, Team $team)
+    {
+        $this->ensureAllowancesEnabled($team);
+        if (auth()->user()->cannot('view', $team)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'ids'   => 'required|array|min:1',
+            'ids.*' => 'integer',
+        ]);
+
+        $user = auth()->user();
+        $activities = $team->activities()
+            ->where('type', 'allowance')
+            ->whereIn('id', $validated['ids'])
+            ->with('creator')
+            ->get()
+            ->filter(fn(Activity $a) => $user->can('update', $a));
+
+        $updated = 0;
+        foreach ($activities as $activity) {
+            $owner = $activity->creator ?? $user;
+            $settings = UserAllowanceSetting::where('user_id', $owner->id)->first()
+                ?? UserAllowanceSetting::forUser($user);
+
+            $meta = $activity->metadata ?? [];
+            $meta['km_rate']        = (float) $settings->km_rate;
+            $meta['half_diet_rate'] = (float) $settings->half_diet_rate;
+            $meta['full_diet_rate'] = (float) $settings->full_diet_rate;
+            $meta['overnight_rate'] = (float) $settings->overnight_rate;
+
+            $meta['entity_name']           = $settings->entity_name ?? ($meta['entity_name'] ?? '');
+            $meta['municipality']          = $settings->municipality ?? ($meta['municipality'] ?? '');
+            $meta['beneficiary_treatment'] = $settings->beneficiary_treatment ?: ($meta['beneficiary_treatment'] ?? 'D.');
+            if (!empty($settings->beneficiary_name_default)) {
+                $meta['beneficiary_name'] = $settings->beneficiary_name_default;
+            }
+            if (!empty($settings->beneficiary_role_default)) {
+                $meta['beneficiary_role'] = $settings->beneficiary_role_default;
+            }
+            $meta['authorizer_treatment']  = $settings->authorizer_treatment ?: ($meta['authorizer_treatment'] ?? 'D./Dña.');
+            $meta['authorizer_name']       = $settings->authorizer_name ?? ($meta['authorizer_name'] ?? '');
+            $meta['authorizer_role']       = $settings->authorizer_role ?? ($meta['authorizer_role'] ?? '');
+            $meta['left_signature_label']  = $settings->left_signature_label ?: ($meta['left_signature_label'] ?? 'EL/LA RESPONSABLE');
+            $meta['right_signature_label'] = $settings->right_signature_label ?: ($meta['right_signature_label'] ?? 'El CONCEJAL O FUNCIONARIO.');
+
+            $meta = AllowanceActivity::normalizeMetadataTotals($meta, $settings);
+
+            $activity->update([
+                'metadata' => $meta,
+            ]);
+
+            if (class_exists(\App\Jobs\SyncAllowanceWithCth::class)) {
+                \App\Jobs\SyncAllowanceWithCth::dispatch($activity->id);
+            }
+            $updated++;
+        }
+
+        return back()->with('success', "Se recalcularon {$updated} dieta(s) con las tarifas y datos de entidad actuales.");
+    }
+
+    /**
      * Sincronización manual inmediata (síncrona) de dietas existentes y configuración personal con sientiaCTH.
      * Si recibe ids[], sincroniza solo las seleccionadas; si no, sincroniza todas las dietas del usuario en el equipo.
      */

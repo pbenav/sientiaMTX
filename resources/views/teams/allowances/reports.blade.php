@@ -734,6 +734,12 @@
                         </button>
                     @endif
                     <button type="button"
+                            @click="if (confirm('¿Recalcular importes y datos de entidad de las ' + selectedIds.length + ' dietas seleccionadas con las tarifas actuales?')) submitBatch('{{ route('teams.allowances.batch.recalculate', $team) }}', {}, false)"
+                            class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-colors"
+                            title="Recalcular importes, tarifas y datos de entidad de las dietas seleccionadas">
+                        🧮 Recalcular
+                    </button>
+                    <button type="button"
                             @click="submitBatch('{{ route('teams.allowances.batch.status', $team) }}', { status: 'submitted' }, false)"
                             class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">
                         Marcar Presentadas

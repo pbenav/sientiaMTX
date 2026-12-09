@@ -344,6 +344,7 @@ Route::middleware('auth')->group(function () {
         Route::post('allowances/batch-csv', [\App\Http\Controllers\AllowanceController::class, 'batchCsv'])->name('teams.allowances.batch.csv');
         Route::post('allowances/batch-json', [\App\Http\Controllers\AllowanceController::class, 'batchJson'])->name('teams.allowances.batch.json');
         Route::post('allowances/batch-status', [\App\Http\Controllers\AllowanceController::class, 'batchStatus'])->name('teams.allowances.batch.status');
+        Route::post('allowances/batch-recalculate', [\App\Http\Controllers\AllowanceController::class, 'batchRecalculate'])->name('teams.allowances.batch.recalculate');
         Route::post('allowances/sync-cth', [\App\Http\Controllers\AllowanceController::class, 'syncWithCth'])->name('teams.allowances.sync.cth');
         Route::put('allowances/settings', [\App\Http\Controllers\AllowanceController::class, 'updateSettings'])->name('teams.allowances.settings.update');
         Route::post('allowances/calculate-distance', [\App\Http\Controllers\AllowanceController::class, 'calculateDistance'])->name('teams.allowances.calculate-distance');
