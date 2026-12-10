@@ -200,13 +200,27 @@
             @php
                 $signaturePage = $activity->metadata['signature_page'] ?? -1;
                 $customCoords = $sigCoords ?? null;
+
+                // Normalizar claves alternativas (llx/lly/urx/ury → startX/yStart/endX/yEnd)
+                if ($customCoords && isset($customCoords['llx'])) {
+                    $customCoords = [
+                        'startX' => $customCoords['llx'],
+                        'endX'   => $customCoords['urx'],
+                        'yStart' => $customCoords['lly'],
+                        'yEnd'   => $customCoords['ury'],
+                        'page'   => $customCoords['page'] ?? -1,
+                    ];
+                }
+
+                $hasValidCoords = $customCoords
+                    && isset($customCoords['startX'], $customCoords['endX'], $customCoords['yStart'], $customCoords['yEnd'], $customCoords['page']);
             @endphp
 
             // Coordenadas de firma visible PAdES:
             // - Si se firma PDF adjunto: rejilla segura en el margen inferior de la última página (-1)
             // - Si es PDF generado desde Términos: rejilla estándar de la página de firmas
             let startX, endX, yStart, yEnd, signaturePage;
-            @if($customCoords)
+            @if($hasValidCoords)
                 startX = {{ (int) $customCoords['startX'] }};
                 endX   = {{ (int) $customCoords['endX'] }};
                 yStart = {{ (int) $customCoords['yStart'] }};
