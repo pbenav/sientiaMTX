@@ -119,7 +119,7 @@ class AgreementSignatureController extends Controller
             $attachment = $pdfService->generateAndAttach($activity, $team);
         }
 
-        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment, $user->email);
+        $sigCoords = $this->resolveSignatureCoordinates($activity, $attachment, $signerEmail);
 
         // Retornar la vista de firma
         return view('agreements.signature.show', [
