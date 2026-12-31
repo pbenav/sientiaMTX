@@ -180,6 +180,7 @@ return array (
     'agreement' => 'Acordo',
     'meeting' => 'Reunião',
     'reminder' => 'Lembrete',
+    'allowance' => 'Ajudas de custo e deslocações',
     'activity' => 'Atividade',
   ),
   'activities_manager_desc' => 'El Gestor de Actividades permite supervisar todas las tareas, documentos, acuerdos, reuniones, notas, enlaces y recordatorios del equipo en una tabla centralizada. Puedes filtrar por tipo, estado, responsable o expediente, realizar búsquedas en tiempo real y gestionar operações masivas.',
@@ -188,4 +189,5 @@ return array (
   'collaborative_task_actions' => 'Acções de tarea colaborativa',
   'close_collaborative_task' => 'Cerrar tarea colaborativa',
   'reopen_collaborative_task' => 'Reabrir tarea colaborativa',
+  'votes_count' => '{0} Sem votos|{1} 1 voto|[2,*] :count votos',
 );

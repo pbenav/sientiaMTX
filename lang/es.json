@@ -3862,5 +3862,22 @@
     "Incluir mis notas privadas": "Incluir mis notas privadas",
     "El JSON de la actividad (con tus notas privadas) está en tu portapapeles.": "El JSON de la actividad (con tus notas privadas) está en tu portapapeles.",
     "El JSON de la actividad está en tu portapapeles.": "El JSON de la actividad está en tu portapapeles.",
-    "No se pudo obtener el JSON de la actividad.": "No se pudo obtener el JSON de la actividad."
+    "No se pudo obtener el JSON de la actividad.": "No se pudo obtener el JSON de la actividad.",
+    "Dietas": "Dietas",
+    "Workspace & Portabilidad": "Workspace y Portabilidad",
+    "Informe completo y detallado de la actividad": "Informe completo y detallado de la actividad",
+    "Clonar actividad en otro espacio de trabajo": "Clonar actividad en otro espacio de trabajo",
+    "Fusionar con Actividad": "Fusionar con Actividad",
+    "Fusionar esta actividad y sus datos en otra existente": "Fusionar esta actividad y sus datos en otra existente",
+    "Portabilidad (Outbound)": "Portabilidad (Salida)",
+    "Exportar Actividad (.json)": "Exportar Actividad (.json)",
+    "Portabilidad (Inbound)": "Portabilidad (Entrada)",
+    "Crear actividad desde un archivo local": "Crear actividad desde un archivo local",
+    "Crear actividad desde el portapapeles": "Crear actividad desde el portapapeles",
+    "Tu tiempo registrado": "Tu tiempo registrado",
+    "Tiempo total acumulado": "Tiempo total acumulado",
+    "Total hoy:": "Total hoy:",
+    "Contador de Cita / Actividad Activo": "Contador de Cita / Actividad Activo",
+    "Ver Actividad": "Ver Actividad",
+    "Deteniendo...": "Deteniendo..."
 }

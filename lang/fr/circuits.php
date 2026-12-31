@@ -56,4 +56,9 @@ return [
     'already_in_circuit' => 'Cet élément a déjà un circuit de traitement actif en cours.',
     'signature_required_error' => 'Cette étape exige une signature numérique. Veuillez compléter le processus dans l\'assistant AutoFirma.',
     'file_required_error' => 'Vous devez joindre le fichier PDF signé pour compléter cette étape.',
+    'tagline' => 'Avis • Justification • Approbation',
+    'idle_description' => 'Soumettez cet élément au circuit de validation, de justification et d\'approbation collégiale avant sa résolution ou publication.',
+    'start_processing' => 'Lancer le circuit',
+    'view_routing' => 'Voir le dossier de traitement',
+    'routing_history' => 'Historique des traitements',
 ];

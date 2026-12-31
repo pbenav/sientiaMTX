@@ -58,7 +58,7 @@
                 <h3 class="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-white">
                     {{ __('circuits.circuit') }}
                 </h3>
-                <span class="text-[10px] text-gray-400 font-medium">Visto Bueno • Justificación • Aprobación</span>
+                <span class="text-[10px] text-gray-400 font-medium">{{ __('circuits.tagline') }}</span>
             </div>
         </div>
 
@@ -157,19 +157,19 @@
                 <a href="{{ route('teams.circuits.show', [$team, $activeCircuit]) }}"
                     class="w-full flex items-center justify-center gap-2 text-xs font-bold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-750 px-4 py-2.5 rounded-xl transition shadow-sm">
                     <svg class="w-4 h-4 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-                    <span>Ver Expediente de Tramitación</span>
+                    <span>{{ __('circuits.view_routing') }}</span>
                 </a>
             </div>
         @else
             {{-- Idle: Option to start circuit --}}
             <div class="text-center py-2 space-y-3">
                 <p class="text-xs text-gray-500 dark:text-gray-400">
-                    Somete este elemento al circuito de validación, justificación y visto bueno colegiado antes de su resolución o publicación.
+                    {{ __('circuits.idle_description') }}
                 </p>
                 <button @click="openStartModal = true" type="button"
                     class="w-full inline-flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white px-4 py-2.5 rounded-xl transition-all shadow-md shadow-violet-500/20 active:scale-95">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                    <span>Iniciar Tramitación</span>
+                    <span>{{ __('circuits.start_processing') }}</span>
                 </button>
             </div>
         @endif
@@ -178,7 +178,7 @@
         @if($pastCircuits->isNotEmpty())
             <div x-data="{ openHistory: false }" class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
                 <button @click="openHistory = !openHistory" type="button" class="w-full flex items-center justify-between text-xs font-bold text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-                    <span>Historial de tramitaciones ({{ $pastCircuits->count() }})</span>
+                    <span>{{ __('circuits.routing_history') }} ({{ $pastCircuits->count() }})</span>
                     <svg class="w-3.5 h-3.5 transition-transform" :class="openHistory ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                 </button>
                 <div x-show="openHistory" x-collapse x-cloak class="mt-3 space-y-2">

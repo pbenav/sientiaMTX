@@ -84,7 +84,7 @@ class="flex flex-col items-end gap-1">
     <div class="flex items-center gap-1.5">
         <!-- Human Time Accumulator (Static or Dynamic) -->
         <template x-if="!isActive">
-            <span class="text-[10px] font-bold text-gray-400 dark:text-gray-500" x-text="humanTime"></span>
+            <span class="text-[10px] font-bold text-gray-400 dark:text-gray-500" title="{{ __('Tiempo total acumulado') }}" x-text="humanTime"></span>
         </template>
         <template x-if="isActive && Alpine.store('timer')?.timer">
             <span class="text-[10px] font-bold text-violet-500 animate-pulse" x-cloak x-text="formatTime(elapsed)"></span>

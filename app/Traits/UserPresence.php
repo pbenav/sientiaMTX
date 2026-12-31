@@ -26,10 +26,10 @@ trait UserPresence
         
         return (int) $logs->sum(function($log) {
             if ($log->end_at) {
-                return $log->start_at->diffInSeconds($log->end_at);
+                return max(0, $log->start_at->diffInSeconds($log->end_at, false));
             }
             // If it's the active log, include seconds until now
-            return $log->start_at->diffInSeconds(now());
+            return max(0, $log->start_at->diffInSeconds(now(), false));
         });
     }
 

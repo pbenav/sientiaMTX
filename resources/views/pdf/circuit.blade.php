@@ -253,7 +253,7 @@
                     <div class="info-label">Elemento Vinculado</div>
                     <div class="info-value">
                         @if($circuitable instanceof \App\Models\Activity)
-                            Actividad ({{ $circuitable->type }}): {{ \Illuminate\Support\Str::limit($circuitable->title, 25) }}
+                            Actividad ({{ $circuitable->type_label ?? $circuitable->type }}): {{ \Illuminate\Support\Str::limit($circuitable->title, 25) }}
                         @elseif($circuitable instanceof \App\Models\Expediente)
                             Expediente {{ $circuitable->code }}: {{ \Illuminate\Support\Str::limit($circuitable->title, 25) }}
                         @else

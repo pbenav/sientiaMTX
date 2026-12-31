@@ -56,4 +56,9 @@ return [
     'already_in_circuit' => 'This item already has an active approval circuit in progress.',
     'signature_required_error' => 'This step requires a digital signature. Please complete the process using the AutoFirma Assistant.',
     'file_required_error' => 'You must attach the signed PDF file to complete this step.',
+    'tagline' => 'Endorsement • Justification • Approval',
+    'idle_description' => 'Submit this item to the validation, justification, and collegial endorsement workflow before resolution or publication.',
+    'start_processing' => 'Start Routing',
+    'view_routing' => 'View Routing Record',
+    'routing_history' => 'Routing history',
 ];

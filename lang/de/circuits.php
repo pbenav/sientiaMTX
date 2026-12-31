@@ -56,4 +56,9 @@ return [
     'already_in_circuit' => 'Dieses Element hat bereits einen aktiven Bearbeitungskreislauf.',
     'signature_required_error' => 'Dieser Schritt erfordert eine digitale Signatur. Bitte schließen Sie den Vorgang im AutoFirma-Assistenten ab.',
     'file_required_error' => 'Sie müssen die signierte PDF-Datei anhängen, um diesen Schritt abzuschließen.',
+    'tagline' => 'Freigabe • Begründung • Genehmigung',
+    'idle_description' => 'Reichen Sie dieses Element vor der Entscheidung oder Veröffentlichung in den Validierungs-, Begründungs- und Freigabeprozess ein.',
+    'start_processing' => 'Bearbeitung starten',
+    'view_routing' => 'Bearbeitungsvorgang anzeigen',
+    'routing_history' => 'Bearbeitungsverlauf',
 ];

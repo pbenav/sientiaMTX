@@ -230,22 +230,26 @@
                                 // Actualización masiva de todos los elementos de progreso
                                 const finalProgress = data.parent_progress !== null ? data.parent_progress : data.task_progress;
                                 const finalProgressRounded = Math.round(finalProgress);
+                                const personalProgress = data.task_progress !== undefined && data.task_progress !== null ? data.task_progress : finalProgress;
+                                const personalProgressRounded = Math.round(personalProgress);
 
                                 document.querySelectorAll('.js-global-progress-val').forEach(el => el.innerText = finalProgressRounded + '%');
                                 document.querySelectorAll('.js-global-progress-bar').forEach(el => el.style.width = finalProgress + '%');
 
-                                // Sincronizar todos los miembros (tareas colaborativas/maestras)
+                                // Sincronizar progreso personal del miembro
                                 document.querySelectorAll('.js-member-progress-bar').forEach(bar => {
-                                    bar.style.width = finalProgress + '%';
+                                    bar.style.width = personalProgress + '%';
                                 });
                                 document.querySelectorAll('.js-member-progress-val').forEach(val => {
-                                    val.innerText = finalProgressRounded + '%';
+                                    val.innerText = personalProgressRounded + '%';
                                 });
                                 document.querySelectorAll('.js-member-progress-slider').forEach(slider => {
-                                    slider.value = finalProgressRounded;
+                                    slider.value = personalProgressRounded;
                                 });
 
                                 // Elemento específico del sidebar si existe
+                                const personalValSpan = document.getElementById('personal-progress-val');
+                                if (personalValSpan) personalValSpan.innerText = personalProgressRounded;
                                 const valSpan = document.getElementById('progress-val');
                                 if (valSpan) valSpan.innerText = finalProgressRounded;
 

@@ -121,7 +121,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                     </svg>
-                    <span class="hidden sm:inline">Convertir Actividad</span>
+                    <span class="hidden sm:inline">{{ __('Convertir Actividad') }}</span>
                 </button>
             @endif
 
@@ -161,8 +161,9 @@
 
                 <x-slot name="content">
                     <div class="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-50 dark:border-gray-700/50 mb-1">
-                        Workspace & Portabilidad
-                                      <!-- {{ __('Imprimir') }} Ficha -->
+                        {{ __('Workspace & Portabilidad') }}
+                    </div>
+                    <!-- {{ __('Imprimir') }} Ficha -->
                     <button type="button" onclick="printFullTask()" class="w-full flex items-center gap-4 py-4 px-5 text-start hover:bg-gray-50 dark:hover:bg-white/5 transition duration-150 ease-in-out group">
                         <div class="shrink-0 p-2 bg-violet-50 dark:bg-violet-900/20 text-violet-600 dark:text-violet-400 rounded-xl group-hover:scale-110 transition-transform shadow-sm">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -170,8 +171,8 @@
                             </svg>
                         </div>
                         <div class="flex flex-col">
-                            <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Imprimir') }} Ficha Técnica</span>
-                            <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">Informe completo y detallado de la actividad</span>
+                            <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Imprimir Ficha Técnica') }}</span>
+                            <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Informe completo y detallado de la actividad') }}</span>
                         </div>
                     </button>
 
@@ -202,8 +203,8 @@
                                 </svg>
                             </div>
                             <div class="flex flex-col">
-                                <span class="font-bold text-gray-900 dark:text-white text-sm">Reproducir en {{ __('Team') }}</span>
-                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">Clonar actividad en otro espacio de trabajo</span>
+                                <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Reproducir en Equipo') }}</span>
+                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Clonar actividad en otro espacio de trabajo') }}</span>
                             </div>
                         </button>
                     @endif
@@ -217,15 +218,15 @@
                             </svg>
                         </div>
                         <div class="flex flex-col">
-                            <span class="font-bold text-gray-900 dark:text-white text-sm">Fusionar con Actividad</span>
-                            <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">Fusionar esta actividad y sus datos en otra existente</span>
+                            <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Fusionar con Actividad') }}</span>
+                            <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Fusionar esta actividad y sus datos en otra existente') }}</span>
                         </div>
                     </button>
                     @endcan
 
                     <!-- Exportar JSON -->
                     <div class="flex flex-col border-t border-gray-50 dark:border-gray-800 pt-1 mt-1">
-                        <div class="px-5 py-2 text-[9px] font-black uppercase tracking-widest text-gray-400">Portabilidad (Outbound)</div>
+                        <div class="px-5 py-2 text-[9px] font-black uppercase tracking-widest text-gray-400">{{ __('Portabilidad (Outbound)') }}</div>
                         <button type="button" onclick="exportTaskJson(event)" class="w-full flex items-center gap-4 py-3 px-5 text-start hover:bg-gray-50 dark:hover:bg-white/5 transition duration-150 ease-in-out group">
                             <div class="shrink-0 p-2 bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded-xl group-hover:scale-110 transition-transform">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -233,8 +234,8 @@
                                 </svg>
                             </div>
                             <div class="flex flex-col">
-                                <span class="font-bold text-gray-900 dark:text-white text-sm">Exportar Actividad (.json)</span>
-                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">Descargar backup portátil</span>
+                                <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Exportar Actividad (.json)') }}</span>
+                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Descargar backup portátil') }}</span>
                             </div>
                         </button>
 
@@ -245,12 +246,12 @@
                                 </svg>
                             </div>
                             <div class="flex flex-col">
-                                <span class="font-bold text-gray-900 dark:text-white text-sm">Copiar JSON</span>
-                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">Copia para transferir a otro equipo</span>
+                                <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Copiar JSON') }}</span>
+                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Copia para transferir a otro equipo') }}</span>
                             </div>
                         </button>
 
-                        <div class="px-5 py-2 text-[9px] font-black uppercase tracking-widest text-gray-400 mt-2 border-t border-gray-50 dark:border-gray-800 pt-3">Portabilidad (Inbound)</div>
+                        <div class="px-5 py-2 text-[9px] font-black uppercase tracking-widest text-gray-400 mt-2 border-t border-gray-50 dark:border-gray-800 pt-3">{{ __('Portabilidad (Inbound)') }}</div>
                         <!-- Cargar Archivo -->
                         <button type="button" onclick="openImportActivityModal('file')" class="w-full flex items-center gap-4 py-3 px-5 text-start hover:bg-gray-50 dark:hover:bg-white/5 transition duration-150 ease-in-out group">
                             <div class="shrink-0 p-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-xl group-hover:scale-110 transition-transform">
@@ -259,8 +260,8 @@
                                 </svg>
                             </div>
                             <div class="flex flex-col">
-                                <span class="font-bold text-gray-900 dark:text-white text-sm">Cargar Archivo (.json)</span>
-                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Create') }} actividad desde un archivo local</span>
+                                <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Cargar Archivo (.json)') }}</span>
+                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Crear actividad desde un archivo local') }}</span>
                             </div>
                         </button>
 
@@ -272,11 +273,11 @@
                                 </svg>
                             </div>
                             <div class="flex flex-col">
-                                <span class="font-bold text-gray-900 dark:text-white text-sm">Pegar JSON</span>
-                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Create') }} actividad desde el portapapeles</span>
+                                <span class="font-bold text-gray-900 dark:text-white text-sm">{{ __('Pegar JSON') }}</span>
+                                <span class="text-[10px] text-gray-500 font-medium tracking-normal mt-0.5">{{ __('Crear actividad desde el portapapeles') }}</span>
                             </div>
                         </button>
-                    </div>      </div>
+                    </div>
                 </x-slot>
             </x-dropdown>
 
@@ -291,7 +292,7 @@
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-violet-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M11 4a2 2 0 114 0v1a2 2 0 01-2 2h-1a2 2 0 01-2-2V4zm-5 6a2 2 0 114 0v1a2 2 0 01-2 2H7a2 2 0 01-2-2v-1zm10 0a2 2 0 114 0v1a2 2 0 01-2 2h-1a2 2 0 01-2-2v-1zM6 20a2 2 0 114 0v1a2 2 0 01-2 2H7a2 2 0 01-2-2v-1zm10 0a2 2 0 114 0v1a2 2 0 01-2 2h-1a2 2 0 01-2-2v-1z" />
                             </svg>
-                            <span class="hidden sm:inline">Integraciones</span>
+                            <span class="hidden sm:inline">{{ __('Integraciones') }}</span>
                             <svg class="h-3 w-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                     </x-slot>
@@ -394,7 +395,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
                     </svg>
-                    <span class="hidden sm:inline">Clonar</span>
+                    <span class="hidden sm:inline">{{ __('Clonar') }}</span>
                 </button>
             </form>
 

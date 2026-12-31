@@ -148,7 +148,7 @@ trait TaskTracking
     public function totalTrackedTimeTodaySeconds(): int
     {
         $own = (int) $this->timeLogs()
-            ->where('created_at', '>=', now()->startOfDay())
+            ->where('start_at', '>=', now()->startOfDay())
             ->get()
             ->sum(fn($log) => $log->end_at ? max(0, $log->start_at->diffInSeconds($log->end_at, false)) : max(0, $log->start_at->diffInSeconds(now(), false)));
 
@@ -156,7 +156,7 @@ trait TaskTracking
         if ($this->children()->exists()) {
             $childrenIds = $this->children()->toBase()->pluck('id');
             $childrenLogs = \App\Models\TimeLog::whereIn('task_id', $childrenIds)
-                ->where('created_at', '>=', now()->startOfDay())
+                ->where('start_at', '>=', now()->startOfDay())
                 ->get();
             $childrenSeconds = (int) $childrenLogs->sum(fn($log) => $log->end_at ? max(0, $log->start_at->diffInSeconds($log->end_at, false)) : max(0, $log->start_at->diffInSeconds(now(), false)));
         }
@@ -170,14 +170,18 @@ trait TaskTracking
     public function totalTrackedTimeTodayHuman(): string
     {
         $seconds = $this->totalTrackedTimeTodaySeconds();
-        if ($seconds === 0) return '0m';
+        if ($seconds === 0) return '0s';
 
         $hours = floor($seconds / 3600);
         $minutes = floor(($seconds % 3600) / 60);
-        
+        $secs = $seconds % 60;
+
         if ($hours > 0) {
             return "{$hours}h {$minutes}m";
         }
-        return "{$minutes}m";
+        if ($minutes > 0) {
+            return "{$minutes}m";
+        }
+        return "{$secs}s";
     }
 }

@@ -210,7 +210,7 @@
                         @if($circuitable instanceof \App\Models\Expediente)
                             <strong>Elemento Asociado:</strong> Expediente {{ $circuitable->code }} &mdash; {{ $circuitable->title }}
                         @elseif($circuitable instanceof \App\Models\Activity)
-                            <strong>Elemento Asociado:</strong> Actividad ({{ $circuitable->type }}): {{ $circuitable->title }}
+                            <strong>Elemento Asociado:</strong> Actividad ({{ $circuitable->type_label ?? $circuitable->type }}): {{ $circuitable->title }}
                         @endif
                     </div>
                     @if(isset($signedDocName) && $signedDocName)

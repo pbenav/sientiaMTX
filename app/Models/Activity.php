@@ -127,7 +127,7 @@ class Activity extends Model
     /**
      * Tipos que pueden aparecer en el Kanban (Flujo de trabajo / Estados).
      */
-    public const KANBAN_TYPES = ['task', 'agreement', 'meeting', 'reminder', 'document', 'note', 'allowance'];
+    public const KANBAN_TYPES = ['task', 'agreement', 'meeting', 'reminder', 'document', 'note'];
 
     /**
      * Tipos que pueden aparecer en la Matriz Eisenhower (Priorización por urgencia/importancia).

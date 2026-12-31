@@ -56,4 +56,9 @@ return [
     'already_in_circuit' => 'Este elemento ya tiene una tramitación activa en curso.',
     'signature_required_error' => 'Esta etapa exige firma digital. Por favor, completa el proceso en el Asistente de AutoFirma.',
     'file_required_error' => 'Debes adjuntar el archivo PDF firmado para completar esta etapa.',
+    'tagline' => 'Visto Bueno • Justificación • Aprobación',
+    'idle_description' => 'Somete este elemento al circuito de validación, justificación y visto bueno colegiado antes de su resolución o publicación.',
+    'start_processing' => 'Iniciar Tramitación',
+    'view_routing' => 'Ver Expediente de Tramitación',
+    'routing_history' => 'Historial de tramitaciones',
 ];

@@ -23,35 +23,58 @@ class ActivityObserver
             }
         }
 
-        if ($activity->isDirty('progress_percentage') || $activity->isDirty('status')) {
+        $completedStatuses = array_unique(array_merge(Activity::ALL_CONCLUDED_STATUSES, ['done', 'accepted', 'finished']));
+        $pendingStatuses = ['pending', 'todo', 'draft', 'scheduled', 'proposed'];
+        $inProgressStatuses = ['in_progress', 'review', 'submitted'];
+
+        $statusChanged = $activity->isDirty('status');
+        $progressChanged = $activity->isDirty('progress_percentage');
+
+        if ($statusChanged || $progressChanged) {
             $statusValue = $activity->status_value;
             $progress = $activity->progress_percentage;
-            
-            $completedStatuses = ['completed', 'cancelled', 'done', 'approved', 'accepted', 'finished', 'triggered', 'paid'];
-            $pendingStatuses = ['pending', 'todo', 'draft', 'scheduled', 'proposed'];
 
-            // Si el estado es marcado como completado/cancelado/cobrado, forzamos progreso 100
-            if (in_array($statusValue, $completedStatuses) && $progress < 100) {
-                $activity->progress_percentage = 100;
-                $progress = 100;
-            }
-            if ($activity->type === 'allowance' && $statusValue === 'submitted' && $progress === 0) {
-                $activity->progress_percentage = 50;
-                $progress = 50;
-            }
-            
-            // Si el progreso llega a 100, cambiamos el estado a completado (o cobrada en dietas)
-            if ($progress == 100 && !in_array($statusValue, $completedStatuses)) {
-                $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'paid' : 'completed');
-            } elseif ($progress > 0 && $progress < 100 && in_array($statusValue, $pendingStatuses)) {
-                $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'submitted' : 'in_progress');
-            } elseif ($progress == 0 && in_array($statusValue, array_merge(['in_progress', 'submitted'], $completedStatuses))) {
-                $this->updateStatusValue($activity, 'pending');
+            if ($statusChanged && !$progressChanged) {
+                // Cambio explícito de estado (ej. bulk update o selector): ajustar progreso, nunca revertir el nuevo estado
+                if (in_array($statusValue, $completedStatuses) && $progress < 100) {
+                    $activity->progress_percentage = 100;
+                } elseif (in_array($statusValue, $pendingStatuses) && $progress > 0) {
+                    $activity->progress_percentage = 0;
+                } elseif (in_array($statusValue, $inProgressStatuses) && ($progress == 100 || ($activity->type === 'allowance' && $statusValue === 'submitted' && $progress === 0))) {
+                    $activity->progress_percentage = 50;
+                }
+            } elseif ($progressChanged && !$statusChanged) {
+                // Cambio explícito de progreso (ej. slider): ajustar estado, nunca revertir el nuevo progreso
+                if ($progress == 100 && !in_array($statusValue, $completedStatuses)) {
+                    $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'paid' : 'completed');
+                } elseif ($progress > 0 && $progress < 100 && in_array($statusValue, $pendingStatuses)) {
+                    $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'submitted' : 'in_progress');
+                } elseif ($progress == 0 && in_array($statusValue, array_merge($inProgressStatuses, $completedStatuses))) {
+                    $this->updateStatusValue($activity, 'pending');
+                }
+            } else {
+                // Ambos cambiaron simultáneamente
+                if (in_array($statusValue, $completedStatuses) && $progress < 100) {
+                    $activity->progress_percentage = 100;
+                    $progress = 100;
+                }
+                if ($activity->type === 'allowance' && $statusValue === 'submitted' && $progress === 0) {
+                    $activity->progress_percentage = 50;
+                    $progress = 50;
+                }
+
+                if ($progress == 100 && !in_array($statusValue, $completedStatuses)) {
+                    $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'paid' : 'completed');
+                } elseif ($progress > 0 && $progress < 100 && in_array($statusValue, $pendingStatuses)) {
+                    $this->updateStatusValue($activity, $activity->type === 'allowance' ? 'submitted' : 'in_progress');
+                } elseif ($progress == 0 && in_array($statusValue, array_merge($inProgressStatuses, $completedStatuses))) {
+                    $this->updateStatusValue($activity, 'pending');
+                }
             }
         }
 
-        // Sincronizar estado archivado: si no está completado/cancelado/cobrado, no debe estar archivado
-        if (!in_array($activity->status_value, ['completed', 'cancelled', 'done', 'approved', 'accepted', 'finished', 'triggered', 'paid']) && $activity->is_archived) {
+        // Sincronizar estado archivado: si no es un estado concluido, no debe estar archivado
+        if (!in_array($activity->status_value, $completedStatuses) && $activity->is_archived) {
             $activity->is_archived = false;
         }
     }

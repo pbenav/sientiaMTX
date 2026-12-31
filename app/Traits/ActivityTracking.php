@@ -122,7 +122,7 @@ trait ActivityTracking
                 ->sum(fn($log) => $log->end_at ? max(0, $log->start_at->diffInSeconds($log->end_at, false)) : max(0, $log->start_at->diffInSeconds(now(), false)));
         } elseif ($this->exists) {
             $own = (int) $this->timeLogs()
-                ->where('created_at', '>=', now()->startOfDay())
+                ->where('start_at', '>=', now()->startOfDay())
                 ->get()
                 ->sum(fn($log) => $log->end_at ? max(0, $log->start_at->diffInSeconds($log->end_at, false)) : max(0, $log->start_at->diffInSeconds(now(), false)));
         } else {
@@ -135,7 +135,7 @@ trait ActivityTracking
         } elseif ($this->exists && $this->children()->exists()) {
             $childrenIds = $this->children()->pluck('id');
             $childrenLogs = \App\Models\TimeLog::whereIn('task_id', $childrenIds)
-                ->where('created_at', '>=', now()->startOfDay())
+                ->where('start_at', '>=', now()->startOfDay())
                 ->get();
             $childrenSeconds = (int) $childrenLogs->sum(fn($log) => $log->end_at ? max(0, $log->start_at->diffInSeconds($log->end_at, false)) : max(0, $log->start_at->diffInSeconds(now(), false)));
         }
@@ -144,19 +144,23 @@ trait ActivityTracking
     }
 
     /**
-     * Devuelve el tiempo rastreado HOY en formato legible (ej: "2h 30m" o "45m").
+     * Devuelve el tiempo rastreado HOY en formato legible (ej: "2h 30m", "45m" o "14s").
      */
     public function totalTrackedTimeTodayHuman(): string
     {
         $seconds = $this->totalTrackedTimeTodaySeconds();
-        if ($seconds === 0) return '0m';
+        if ($seconds === 0) return '0s';
 
         $hours = floor($seconds / 3600);
         $minutes = floor(($seconds % 3600) / 60);
-        
+        $secs = $seconds % 60;
+
         if ($hours > 0) {
             return "{$hours}h {$minutes}m";
         }
-        return "{$minutes}m";
+        if ($minutes > 0) {
+            return "{$minutes}m";
+        }
+        return "{$secs}s";
     }
 }

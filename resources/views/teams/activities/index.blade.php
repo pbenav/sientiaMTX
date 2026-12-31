@@ -82,10 +82,10 @@
                         class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-bold uppercase tracking-wider py-2.5 pr-10 focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 cursor-pointer transition-all shadow-sm">
                         <option value="">{{ __('Status') }}</option>
                         @php
-                            $selectedType = $filters['type'] ?? '';
+                            $selectedTypes = array_values(array_filter((array) ($filters['type'] ?? [])));
                         @endphp
                         @foreach($allStatusesWithTypes as $statusKey => $data)
-                            @if(empty($selectedType) || in_array($selectedType, $data['types']))
+                            @if(empty($selectedTypes) || count(array_intersect($selectedTypes, $data['types'])) > 0)
                                 <option value="{{ $statusKey }}"
                                     data-types="{{ implode(',', $data['types']) }}"
                                     {{ ($filters['status'] ?? '') === $statusKey ? 'selected' : '' }}>
@@ -239,7 +239,7 @@
             </div>
         </div>
 
-        @if (($filters['type'] ?? '') === 'document')
+        @if (in_array('document', $selectedTypes, true))
             <div class="mb-4 p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                 <div class="flex items-center gap-3">
                     <div class="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
@@ -273,7 +273,7 @@
             </div>
         @endif
 
-        @if (($filters['type'] ?? '') === 'link')
+        @if (in_array('link', $selectedTypes, true))
             <div class="mb-4 p-4 rounded-2xl bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                 <div class="flex items-center gap-3">
                     <div class="p-2.5 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 shrink-0">

@@ -56,4 +56,9 @@ return [
     'already_in_circuit' => 'Este item já possui um circuito de tramitação ativo em andamento.',
     'signature_required_error' => 'Esta etapa exige assinatura digital. Por favor, conclua o processo no assistente do AutoFirma.',
     'file_required_error' => 'Deve anexar o arquivo PDF assinado para concluir esta etapa.',
+    'tagline' => 'Parecer • Justificação • Aprovação',
+    'idle_description' => 'Submeta este item ao circuito de validação, justificação e aprovação colegiada antes da sua resolução ou publicação.',
+    'start_processing' => 'Iniciar Tramitação',
+    'view_routing' => 'Ver Processo de Tramitação',
+    'routing_history' => 'Histórico de tramitações',
 ];

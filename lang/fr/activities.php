@@ -165,12 +165,13 @@ return [
     ],
     'types' => [
         'task' => 'Tâche',
-        'document' => 'Documenter',
+        'document' => 'Document',
         'note' => 'Remarque',
         'link' => 'Lien',
-        'agreement' => 'Acuerdo',
+        'agreement' => 'Accord',
         'meeting' => 'Réunion',
         'reminder' => 'Rappel',
+        'allowance' => 'Indemnités et déplacements',
         'activity' => 'Activité',
     ],
     'activities_manager_desc' => 'Le Gestionnaire d\'Activités vous permet de suivre toutes les tâches, documents, accords, réunions, notes, liens et rappels de l\'équipe dans un tableau centralisé. Vous pouvez filtrer par type, statut, responsable ou dossier, effectuer des recherches en temps réel et gérer des opérations massives.',
@@ -179,4 +180,5 @@ return [
     'collaborative_task_actions' => 'Actions de tâches collaboratives',
     'close_collaborative_task' => 'Fermer la tâche collaborative',
     'reopen_collaborative_task' => 'Rouvrir la tâche collaborative',
+    'votes_count' => '{0} Aucun vote|{1} 1 vote|[2,*] :count votes',
 ];

@@ -171,6 +171,7 @@ return [
         'agreement' => 'Vereinbarung',
         'meeting' => 'Treffen',
         'reminder' => 'Erinnerung',
+        'allowance' => 'Spesen und Reisekosten',
         'activity' => 'Aktivität',
     ],
     'activities_manager_desc' => 'Mit dem Aktivitätenmanager können Sie alle Teamaufgaben, Dokumente, Vereinbarungen, Besprechungen, Notizen, Links und Erinnerungen in einer zentralen Tabelle überwachen. Sie können nach Typ, Status, Beauftragter oder Datei filtern, Echtzeitsuchen durchführen und Massenvorgänge verwalten.',
@@ -179,4 +180,5 @@ return [
     'collaborative_task_actions' => 'Aktionen für kollaborative Aufgaben',
     'close_collaborative_task' => 'Gemeinsame Aufgabe schließen',
     'reopen_collaborative_task' => 'Gemeinsame Aufgabe erneut öffnen',
+    'votes_count' => '{0} Keine Stimmen|{1} 1 Stimme|[2,*] :count Stimmen',
 ];

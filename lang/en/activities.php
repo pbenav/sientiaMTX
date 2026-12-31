@@ -189,4 +189,5 @@ return array (
   'collaborative_task_actions' => 'Collaborative Task Actions',
   'close_collaborative_task' => 'Close Collaborative Task',
   'reopen_collaborative_task' => 'Reopen Collaborative Task',
+  'votes_count' => '{0} No votes|{1} 1 vote|[2,*] :count votes',
 );

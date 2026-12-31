@@ -27,21 +27,21 @@
                             </button>
                         @endif
 
-                        @if ($task->status !== 'blocked')
-                            <button onclick="updateTaskStatus('blocked')"
-                                class="w-full flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3 rounded-xl transition-all border border-red-100 dark:border-red-900/30">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                </svg>
-                                {{ __('Informar bloqueo') }}
-                            </button>
-                        @else
+                        @if ($task->status === 'blocked')
                             <button onclick="updateTaskStatus('in_progress')"
                                 class="w-full flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-3 rounded-xl transition-all border border-emerald-100 dark:border-emerald-900/30 shadow-sm active:scale-[0.98]">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
                                 </svg>
                                 {{ __('Remove lock') }}
+                            </button>
+                        @elseif ($task->status !== 'completed')
+                            <button onclick="updateTaskStatus('blocked')"
+                                class="w-full flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3 rounded-xl transition-all border border-red-100 dark:border-red-900/30">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                </svg>
+                                {{ __('Informar bloqueo') }}
                             </button>
                         @endif
                     </div>
@@ -116,21 +116,21 @@
                             </button>
                         @endif
 
-                        @if ($personalInstance->status !== 'blocked')
-                            <button onclick="updateTaskStatus('blocked', {{ $personalInstance->id }})"
-                                class="w-full flex items-center justify-center gap-2 bg-red-50/80 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3.5 rounded-xl transition-all border border-red-100/50 dark:border-red-900/30 active:scale-[0.98]">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                </svg>
-                                {{ __('Informar un bloqueo') }}
-                            </button>
-                        @else
+                        @if ($personalInstance->status === 'blocked')
                             <button onclick="updateTaskStatus('in_progress', {{ $personalInstance->id }})"
                                 class="w-full flex items-center justify-center gap-2 bg-emerald-50/80 hover:bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-3.5 rounded-xl transition-all border border-emerald-100/50 dark:border-emerald-900/30 active:scale-[0.98] shadow-sm">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
                                 </svg>
                                 {{ __('Remove lock') }}
+                            </button>
+                        @elseif ($personalInstance->status !== 'completed')
+                            <button onclick="updateTaskStatus('blocked', {{ $personalInstance->id }})"
+                                class="w-full flex items-center justify-center gap-2 bg-red-50/80 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3.5 rounded-xl transition-all border border-red-100/50 dark:border-red-900/30 active:scale-[0.98]">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                </svg>
+                                {{ __('Informar un bloqueo') }}
                             </button>
                         @endif
                     </div>
@@ -144,8 +144,8 @@
                             </div>
                         </label>
                         <div class="flex items-center gap-3">
-                            <input type="range" min="0" max="100" value="{{ $personalInstance->progress_percentage }}"
-                                class="flex-1 h-1 bg-violet-100 dark:bg-violet-900/50 rounded-full appearance-none cursor-pointer accent-violet-600 js-member-progress-slider"
+                            <input type="range" min="0" max="100" value="{{ $personalInstance->progress_percentage }}" autocomplete="off"
+                                class="flex-1 h-1.5 bg-violet-100 dark:bg-violet-900/50 rounded-full cursor-pointer accent-violet-600 js-member-progress-slider"
                                 oninput="document.getElementById('personal-progress-val').innerText = this.value"
                                 onchange="updateTaskProgress(this.value, {{ $personalInstance->id }}, '{{ $personalInstance->status }}')">
                         </div>
@@ -155,7 +155,8 @@
 
             <!-- 3. TIEMPO DEDICADO Card -->
             @php
-                $trackingTargetId = $personalInstance->id ?? $task->id;
+                $trackingTarget = $personalInstance ?? $task;
+                $trackingTargetId = $trackingTarget->id;
             @endphp
             <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 shadow-sm transition-colors">
                 <p class="text-[10px] text-gray-400 dark:text-gray-500 uppercase tracking-widest font-black mb-4">{{ __('TIEMPO DEDICADO') }}</p>
@@ -164,7 +165,7 @@
                         taskId: {{ $trackingTargetId }},
                         active: {{ auth()->user()->isTrackingTask($trackingTargetId) ? 'true' : 'false' }},
                         seconds: {{ auth()->user()->getTaskTrackingSeconds($trackingTargetId) }},
-                        totalToday: '{{ $task->totalTrackedTimeTodayHuman() }}',
+                        totalToday: '{{ $trackingTarget->totalTrackedTimeTodayHuman() }}',
                         timerInterval: null,
                         
                         get formatted() {
@@ -217,14 +218,14 @@
                             });
                         }
                     }" class="flex-1">
-                        <div class="text-3xl font-black text-gray-900 dark:text-white tabular-nums tracking-tight mb-0.5" x-text="formatted">00:00:00</div>
+                        <div class="text-3xl font-black text-gray-900 dark:text-white tabular-nums tracking-tight mb-0.5" title="{{ __('Tu tiempo registrado') }}" x-text="formatted">00:00:00</div>
                         <div class="text-[10px] text-gray-400 font-bold uppercase tracking-wide">
-                            Total hoy: <span class="text-gray-600 dark:text-gray-300" x-text="totalToday">0m</span>
+                            {{ __('Total hoy:') }} <span class="text-gray-600 dark:text-gray-300" x-text="totalToday">0s</span>
                         </div>
                     </div>
                     
                     <div class="shrink-0">
-                        @include('tasks.partials.task-timer-button', ['task' => $personalInstance ?? $task])
+                        @include('tasks.partials.task-timer-button', ['task' => $trackingTarget])
                     </div>
                 </div>
             </div>

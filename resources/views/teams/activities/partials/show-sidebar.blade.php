@@ -34,7 +34,7 @@
                             <span class="text-[10px] text-gray-400 font-bold">/ 5</span>
                         </div>
                         <span class="text-[9px] text-amber-500 dark:text-amber-400 font-bold hover:underline">
-                            {{ trans_choice('{0} Sin votos|{1} 1 voto|[2,*] :count votos', $ratingsCount, ['count' => $ratingsCount]) }}
+                            {{ trans_choice('activities.votes_count', $ratingsCount, ['count' => $ratingsCount]) }}
                         </span>
                     </div>
                 </div>
@@ -225,21 +225,21 @@
                             </button>
                         @endif
 
-                        @if ($activity->status_value !== 'blocked')
-                            <button onclick="updateTaskStatus('blocked')"
-                                class="w-full flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3 rounded-xl transition-all border border-red-100 dark:border-red-900/30">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                </svg>
-                                {{ __('Informar bloqueo') }}
-                            </button>
-                        @else
+                        @if ($activity->status_value === 'blocked')
                             <button onclick="updateTaskStatus('in_progress')"
                                 class="w-full flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-3 rounded-xl transition-all border border-emerald-100 dark:border-emerald-900/30 shadow-sm active:scale-[0.98]">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
                                 </svg>
                                 {{ __('Remove lock') }}
+                            </button>
+                        @elseif ($activity->status_value !== 'completed')
+                            <button onclick="updateTaskStatus('blocked')"
+                                class="w-full flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3 rounded-xl transition-all border border-red-100 dark:border-red-900/30">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                </svg>
+                                {{ __('Informar bloqueo') }}
                             </button>
                         @endif
                     </div>
@@ -323,21 +323,21 @@
                             </button>
                         @endif
 
-                        @if ($personalInstance->status_value !== 'blocked')
-                            <button onclick="updateTaskStatus('blocked', {{ $personalInstance->id }})"
-                                class="w-full flex items-center justify-center gap-2 bg-red-50/80 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3.5 rounded-xl transition-all border border-red-100/50 dark:border-red-900/30 active:scale-[0.98]">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                </svg>
-                                {{ __('Informar un bloqueo') }}
-                            </button>
-                        @else
+                        @if ($personalInstance->status_value === 'blocked')
                             <button onclick="updateTaskStatus('in_progress', {{ $personalInstance->id }})"
                                 class="w-full flex items-center justify-center gap-2 bg-emerald-50/80 hover:bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-3.5 rounded-xl transition-all border border-emerald-100/50 dark:border-emerald-900/30 active:scale-[0.98] shadow-sm">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
                                 </svg>
                                 {{ __('Remove lock') }}
+                            </button>
+                        @elseif ($personalInstance->status_value !== 'completed')
+                            <button onclick="updateTaskStatus('blocked', {{ $personalInstance->id }})"
+                                class="w-full flex items-center justify-center gap-2 bg-red-50/80 hover:bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold py-3.5 rounded-xl transition-all border border-red-100/50 dark:border-red-900/30 active:scale-[0.98]">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                </svg>
+                                {{ __('Informar un bloqueo') }}
                             </button>
                         @endif
                     </div>
@@ -351,8 +351,8 @@
                             </div>
                         </label>
                         <div class="flex items-center gap-3">
-                            <input type="range" min="0" max="100" value="{{ $personalInstance->progress_percentage }}"
-                                class="flex-1 h-1 bg-violet-100 dark:bg-violet-900/50 rounded-full appearance-none cursor-pointer accent-violet-600 js-member-progress-slider"
+                            <input type="range" min="0" max="100" value="{{ $personalInstance->progress_percentage }}" autocomplete="off"
+                                class="flex-1 h-1.5 bg-violet-100 dark:bg-violet-900/50 rounded-full cursor-pointer accent-violet-600 js-member-progress-slider"
                                 oninput="document.getElementById('personal-progress-val').innerText = this.value"
                                 onchange="updateTaskProgress(this.value, {{ $personalInstance->id }}, '{{ $personalInstance->status_value }}')">
                         </div>
@@ -364,7 +364,8 @@
             <!-- 3. TIEMPO DEDICADO Card -->
             @if (in_array($activity->type, ['task', 'meeting']))
             @php
-                $trackingTargetId = $personalInstance->id ?? $activity->id;
+                $trackingTarget = $personalInstance ?? $activity;
+                $trackingTargetId = $trackingTarget->id;
             @endphp
             <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 shadow-sm transition-colors">
                 <p class="text-[10px] text-gray-400 dark:text-gray-500 uppercase tracking-widest font-black mb-4">{{ __('TIEMPO DEDICADO') }}</p>
@@ -373,7 +374,7 @@
                         taskId: {{ $trackingTargetId }},
                         active: {{ auth()->user()->isTrackingTask($trackingTargetId) ? 'true' : 'false' }},
                         seconds: {{ auth()->user()->getTaskTrackingSeconds($trackingTargetId) }},
-                        totalToday: '{{ $activity->totalTrackedTimeTodayHuman() }}',
+                        totalToday: '{{ $trackingTarget->totalTrackedTimeTodayHuman() }}',
                         timerInterval: null,
                         
                         get formatted() {
@@ -426,14 +427,14 @@
                             });
                         }
                     }" class="flex-1">
-                        <div class="text-3xl font-black text-gray-900 dark:text-white tabular-nums tracking-tight mb-0.5" x-text="formatted">00:00:00</div>
+                        <div class="text-3xl font-black text-gray-900 dark:text-white tabular-nums tracking-tight mb-0.5" title="{{ __('Tu tiempo registrado') }}" x-text="formatted">00:00:00</div>
                         <div class="text-[10px] text-gray-400 font-bold uppercase tracking-wide">
-                            Total hoy: <span class="text-gray-600 dark:text-gray-300" x-text="totalToday">0m</span>
+                            {{ __('Total hoy:') }} <span class="text-gray-600 dark:text-gray-300" x-text="totalToday">0s</span>
                         </div>
                     </div>
                     
                     <div class="shrink-0">
-                        @include('teams.activities.partials.activity-timer-button', ['activity' => $personalInstance ?? $activity])
+                        @include('teams.activities.partials.activity-timer-button', ['activity' => $trackingTarget])
                     </div>
                 </div>
             </div>
@@ -1238,20 +1239,24 @@
                             } else {
                                 const finalProgress = data.parent_progress !== null ? data.parent_progress : data.task_progress;
                                 const finalProgressRounded = Math.round(finalProgress);
+                                const personalProgress = data.task_progress !== undefined && data.task_progress !== null ? data.task_progress : finalProgress;
+                                const personalProgressRounded = Math.round(personalProgress);
 
                                 document.querySelectorAll('.js-global-progress-val').forEach(el => el.innerText = finalProgressRounded + '%');
                                 document.querySelectorAll('.js-global-progress-bar').forEach(el => el.style.width = finalProgress + '%');
 
                                 document.querySelectorAll('.js-member-progress-bar').forEach(bar => {
-                                    bar.style.width = finalProgress + '%';
+                                    bar.style.width = personalProgress + '%';
                                 });
                                 document.querySelectorAll('.js-member-progress-val').forEach(val => {
-                                    val.innerText = finalProgressRounded + '%';
+                                    val.innerText = personalProgressRounded + '%';
                                 });
                                 document.querySelectorAll('.js-member-progress-slider').forEach(slider => {
-                                    slider.value = finalProgressRounded;
+                                    slider.value = personalProgressRounded;
                                 });
 
+                                const personalValSpan = document.getElementById('personal-progress-val');
+                                if (personalValSpan) personalValSpan.innerText = personalProgressRounded;
                                 const valSpan = document.getElementById('progress-val');
                                 if (valSpan) valSpan.innerText = finalProgressRounded;
                             }
